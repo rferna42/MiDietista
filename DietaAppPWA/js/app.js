@@ -1545,11 +1545,11 @@ function openSportEditorSheet(existingSport = null) {
       <div class="field-grid">
         <div class="field">
           <label for="sp-duration">Tiempo (min) *</label>
-          <input id="sp-duration" type="number" step="5" min="1" value="${escapeHtml(sport.durationMinutes)}" required>
+          <input id="sp-duration" type="number" step="1" min="1" value="${escapeHtml(sport.durationMinutes)}" required>
         </div>
         <div class="field">
           <label for="sp-kcal">Kcal aprox *</label>
-          <input id="sp-kcal" type="number" step="10" min="1" value="${escapeHtml(sport.caloriesBurned)}" required>
+          <input id="sp-kcal" type="number" step="1" min="1" value="${escapeHtml(sport.caloriesBurned)}" required>
         </div>
       </div>
       <button type="submit" class="btn btn-primary full-width" style="margin-bottom:8px;">
