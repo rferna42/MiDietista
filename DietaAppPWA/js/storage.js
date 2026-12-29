@@ -7,6 +7,7 @@ const KEYS = Object.freeze({
   CUSTOM_BASE_CALORIES: "midietista_base_calories_v1",
   SETTINGS: "midietista_settings_v1",
   CHAT_HISTORY: "midietista_chat_history_v1",
+  FOOD_LIBRARY: "midietista_food_library_v1",
 });
 
 function readJSON(key, fallback = null) {
@@ -28,6 +29,11 @@ export function getDateKey(date = new Date()) {
   const month = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+export function parseDateKey(dateKey) {
+  const [year, month, day] = String(dateKey).split("-").map(Number);
+  return new Date(year, (month || 1) - 1, day || 1, 12, 0, 0);
 }
 
 export const Storage = {
@@ -62,8 +68,12 @@ export const Storage = {
   },
 
   getDailyPlan(date = new Date()) {
+    return this.getDailyPlanByKey(getDateKey(date));
+  },
+
+  getDailyPlanByKey(dateKey) {
     const all = readJSON(KEYS.DAILY_PLANS, {});
-    const data = all[getDateKey(date)];
+    const data = all[dateKey];
     return data ? new DailyPlan(data) : null;
   },
 
@@ -71,6 +81,27 @@ export const Storage = {
     const all = readJSON(KEYS.DAILY_PLANS, {});
     all[getDateKey(plan.date)] = plan.toJSON();
     writeJSON(KEYS.DAILY_PLANS, all);
+  },
+
+  getFoodLibrary() {
+    return readJSON(KEYS.FOOD_LIBRARY, []);
+  },
+
+  saveFoodToLibrary(food) {
+    const name = String(food.name || "").trim();
+    if (!name) return;
+    const list = this.getFoodLibrary().filter(
+      (item) => item.name.toLowerCase() !== name.toLowerCase()
+    );
+    list.unshift({
+      name,
+      amount: String(food.amount || "").trim(),
+      proteinG: Math.round((Number(food.proteinG) || 0) * 10) / 10,
+      carbsG: Math.round((Number(food.carbsG) || 0) * 10) / 10,
+      fatsG: Math.round((Number(food.fatsG) || 0) * 10) / 10,
+      calories: Math.round(Number(food.calories) || 0),
+    });
+    writeJSON(KEYS.FOOD_LIBRARY, list.slice(0, 60));
   },
 
   getCustomBaseCalories() {

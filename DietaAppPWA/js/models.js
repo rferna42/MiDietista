@@ -145,6 +145,7 @@ export class MealBlock {
     targetVeggiesG = 0,
     isCompleted = false,
     lastSuggestedRecipeJSON = null,
+    loggedFoods = [],
   } = {}) {
     this.id = id;
     this.type = type;
@@ -154,10 +155,42 @@ export class MealBlock {
     this.targetVeggiesG = Math.round(Number(targetVeggiesG));
     this.isCompleted = Boolean(isCompleted);
     this.lastSuggestedRecipeJSON = lastSuggestedRecipeJSON;
+    this.loggedFoods = Array.isArray(loggedFoods)
+      ? loggedFoods.map((item) => ({
+          id: item.id || generateId(),
+          name: String(item.name || "").trim(),
+          amount: String(item.amount || "").trim(),
+          proteinG: Math.round(Number(item.proteinG) * 10) / 10 || 0,
+          carbsG: Math.round(Number(item.carbsG) * 10) / 10 || 0,
+          fatsG: Math.round(Number(item.fatsG) * 10) / 10 || 0,
+          calories:
+            Math.round(Number(item.calories)) ||
+            Math.round(
+              (Number(item.proteinG) || 0) * 4 +
+                (Number(item.carbsG) || 0) * 4 +
+                (Number(item.fatsG) || 0) * 9
+            ),
+        }))
+      : [];
+  }
+
+  getLoggedTotals() {
+    return this.loggedFoods.reduce(
+      (acc, f) => ({
+        proteinG: Math.round((acc.proteinG + f.proteinG) * 10) / 10,
+        carbsG: Math.round((acc.carbsG + f.carbsG) * 10) / 10,
+        fatsG: Math.round((acc.fatsG + f.fatsG) * 10) / 10,
+        calories: Math.round(acc.calories + f.calories),
+      }),
+      { proteinG: 0, carbsG: 0, fatsG: 0, calories: 0 }
+    );
   }
 
   toJSON() {
-    return { ...this };
+    return {
+      ...this,
+      loggedFoods: this.loggedFoods.map((f) => ({ ...f })),
+    };
   }
 }
 

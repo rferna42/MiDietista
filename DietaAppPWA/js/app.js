@@ -9,7 +9,7 @@ import {
 import { NutritionCalculator } from "./nutritionCalculator.js";
 import { GeminiService } from "./geminiService.js";
 import { FirebaseService } from "./firebaseService.js";
-import { Storage } from "./storage.js";
+import { Storage, getDateKey, parseDateKey } from "./storage.js";
 import { getWorkoutForDate } from "./workouts.js";
 import { getMealMacroEquivalents } from "./macroEquivalents.js";
 
@@ -58,6 +58,7 @@ const sheetCloseEl = document.getElementById("sheet-close");
 const state = {
   view: "welcome", // "welcome" | "onboarding" | "main"
   tab: "today",
+  selectedDateKey: getDateKey(new Date()),
   onboardingStep: 1,
   onboardingError: "",
   onboardingDraft: {
@@ -118,34 +119,64 @@ function formatDateShort(date) {
   }).format(date);
 }
 
-function getOrCreateTodayPlan() {
+function shiftDateKey(dateKey, deltaDays) {
+  const d = parseDateKey(dateKey);
+  d.setDate(d.getDate() + deltaDays);
+  return getDateKey(d);
+}
+
+function formatDateNavLabel(dateKey) {
+  const todayKey = getDateKey(new Date());
+  const yesterdayKey = shiftDateKey(todayKey, -1);
+  const date = parseDateKey(dateKey);
+  const short = formatDateShort(date);
+  if (dateKey === todayKey) return `Hoy · ${short}`;
+  if (dateKey === yesterdayKey) return `Ayer · ${short}`;
+  const weekday = new Intl.DateTimeFormat("es-ES", { weekday: "short" }).format(date);
+  const cap = weekday.charAt(0).toUpperCase() + weekday.slice(1).replace(".", "");
+  return `${cap} · ${short}`;
+}
+
+function createPlanForDateKey(dateKey) {
   const profile = Storage.getProfile();
   const latestCheckIn = Storage.getLatestCheckIn();
   if (!profile || !latestCheckIn) return null;
 
-  let plan = Storage.getDailyPlan(new Date());
-  if (!plan) {
-    plan = NutritionCalculator.buildDailyPlan({
-      userProfile: profile,
-      latestCheckIn,
-      date: new Date(),
-      baseCaloriesOverride: Storage.getCustomBaseCalories(),
-    });
-    Storage.saveDailyPlan(plan);
-  }
+  const plan = NutritionCalculator.buildDailyPlan({
+    userProfile: profile,
+    latestCheckIn,
+    date: parseDateKey(dateKey),
+    baseCaloriesOverride: Storage.getCustomBaseCalories(),
+  });
+  Storage.saveDailyPlan(plan);
   return plan;
 }
 
-function rebuildTodayPlanForTrainingToggle(isTrainingDay) {
+function getPlanForDateKey(dateKey) {
   const profile = Storage.getProfile();
   const latestCheckIn = Storage.getLatestCheckIn();
-  const current = Storage.getDailyPlan(new Date());
+  if (!profile || !latestCheckIn) return null;
+
+  const existing = Storage.getDailyPlanByKey(dateKey);
+  if (existing) return existing;
+
+  // Auto-create only for today; past days show empty state until user chooses to log them
+  if (dateKey === getDateKey(new Date())) {
+    return createPlanForDateKey(dateKey);
+  }
+  return null;
+}
+
+function rebuildPlanForTrainingToggle(dateKey, isTrainingDay) {
+  const profile = Storage.getProfile();
+  const latestCheckIn = Storage.getLatestCheckIn();
+  const current = Storage.getDailyPlanByKey(dateKey);
   if (!profile || !latestCheckIn) return;
 
   const updated = NutritionCalculator.buildDailyPlan({
     userProfile: profile,
     latestCheckIn,
-    date: new Date(),
+    date: parseDateKey(dateKey),
     isTrainingDay,
     baseCaloriesOverride: Storage.getCustomBaseCalories(),
   });
@@ -157,6 +188,7 @@ function rebuildTodayPlanForTrainingToggle(isTrainingDay) {
       if (prev) {
         meal.isCompleted = prev.isCompleted;
         meal.lastSuggestedRecipeJSON = prev.lastSuggestedRecipeJSON;
+        meal.loggedFoods = prev.loggedFoods;
       }
     });
   }
@@ -164,19 +196,42 @@ function rebuildTodayPlanForTrainingToggle(isTrainingDay) {
   Storage.saveDailyPlan(updated);
 }
 
-function estimateConsumedCalories(plan) {
+function calculateConsumedTotals(plan) {
   const totalMacrosKcal =
     plan.targetProteinG * 4 + plan.targetCarbsG * 4 + plan.targetFatsG * 9;
-  if (totalMacrosKcal <= 0) return 0;
 
-  const completedKcal = plan.meals
-    .filter((m) => m.isCompleted)
-    .reduce(
-      (sum, m) => sum + m.targetProteinG * 4 + m.targetCarbsG * 4 + m.targetFatsG * 9,
-      0
-    );
+  return plan.meals.reduce(
+    (acc, meal) => {
+      if (meal.loggedFoods.length > 0) {
+        const logged = meal.getLoggedTotals();
+        return {
+          calories: acc.calories + logged.calories,
+          proteinG: Math.round((acc.proteinG + logged.proteinG) * 10) / 10,
+          carbsG: Math.round((acc.carbsG + logged.carbsG) * 10) / 10,
+          fatsG: Math.round((acc.fatsG + logged.fatsG) * 10) / 10,
+          hasLoggedFoods: true,
+        };
+      }
+      if (meal.isCompleted && totalMacrosKcal > 0) {
+        const mealKcal =
+          meal.targetProteinG * 4 + meal.targetCarbsG * 4 + meal.targetFatsG * 9;
+        return {
+          calories: acc.calories + Math.round((mealKcal / totalMacrosKcal) * plan.targetCalories),
+          proteinG: Math.round((acc.proteinG + meal.targetProteinG) * 10) / 10,
+          carbsG: Math.round((acc.carbsG + meal.targetCarbsG) * 10) / 10,
+          fatsG: Math.round((acc.fatsG + meal.targetFatsG) * 10) / 10,
+          hasLoggedFoods: acc.hasLoggedFoods,
+        };
+      }
+      return acc;
+    },
+    { calories: 0, proteinG: 0, carbsG: 0, fatsG: 0, hasLoggedFoods: false }
+  );
+}
 
-  return Math.round((completedKcal / totalMacrosKcal) * plan.targetCalories);
+function formatMacroNum(val) {
+  const num = Number(val) || 0;
+  return Number.isInteger(num) ? String(num) : num.toFixed(1).replace(".", ",");
 }
 
 function openSheet(html) {
@@ -188,6 +243,127 @@ function openSheet(html) {
 function closeSheet() {
   sheetBackdropEl.classList.add("hidden");
   sheetBackdropEl.setAttribute("aria-hidden", "true");
+}
+
+function openLogFoodSheet(meal, plan) {
+  const library = Storage.getFoodLibrary();
+  const savedHtml = library.length
+    ? `
+      <h3 class="sheet-section-title" style="margin-top:14px;">Mis alimentos guardados</h3>
+      <div class="saved-food-list">
+        ${library
+          .slice(0, 10)
+          .map(
+            (item, idx) => `
+          <button type="button" class="saved-food-btn" data-saved-idx="${idx}">
+            <strong>${escapeHtml(item.name)}${item.amount ? ` (${escapeHtml(item.amount)})` : ""}</strong>
+            <span>${item.calories} kcal · Prot ${formatMacroNum(item.proteinG)}g · Carb ${formatMacroNum(item.carbsG)}g · Gras ${formatMacroNum(item.fatsG)}g</span>
+          </button>`
+          )
+          .join("")}
+      </div>
+    `
+    : "";
+
+  openSheet(`
+    <h2 style="margin: 0 0 4px;">Registrar alimento</h2>
+    <p class="screen-subtitle" style="margin-bottom: 12px;">${MEAL_LABELS[meal.type]} · Si dejas las kcal vacías, se calculan solas.</p>
+    <form id="log-food-form">
+      <div class="field-grid">
+        <div class="field">
+          <label for="lf-name">Alimento *</label>
+          <input id="lf-name" type="text" placeholder="Ej: Pechuga de pollo" required>
+        </div>
+        <div class="field">
+          <label for="lf-amount">Cantidad</label>
+          <input id="lf-amount" type="text" placeholder="Ej: 150 g">
+        </div>
+      </div>
+      <div class="field-grid">
+        <div class="field">
+          <label for="lf-protein">Proteínas (g)</label>
+          <input id="lf-protein" type="number" step="0.1" min="0" value="0">
+        </div>
+        <div class="field">
+          <label for="lf-carbs">Carbos (g)</label>
+          <input id="lf-carbs" type="number" step="0.1" min="0" value="0">
+        </div>
+        <div class="field">
+          <label for="lf-fats">Grasas (g)</label>
+          <input id="lf-fats" type="number" step="0.1" min="0" value="0">
+        </div>
+        <div class="field">
+          <label for="lf-kcal">Calorías (opcional)</label>
+          <input id="lf-kcal" type="number" step="1" min="0" placeholder="Auto">
+        </div>
+      </div>
+      <label class="check-label" style="margin-bottom: 12px;">
+        <input id="lf-save-lib" type="checkbox" checked>
+        Guardar en mis alimentos
+      </label>
+      <p id="lf-error" class="error-msg hidden" style="margin-bottom:8px;"></p>
+      <button type="submit" class="btn btn-primary full-width" style="margin-bottom:8px;">Añadir a ${MEAL_LABELS[meal.type]}</button>
+    </form>
+    ${savedHtml}
+  `);
+
+  const addFoodAndSave = (food, saveToLib = true) => {
+    const id =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `food-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const proteinG = Math.round((Number(food.proteinG) || 0) * 10) / 10;
+    const carbsG = Math.round((Number(food.carbsG) || 0) * 10) / 10;
+    const fatsG = Math.round((Number(food.fatsG) || 0) * 10) / 10;
+    const calories =
+      Math.round(Number(food.calories)) ||
+      Math.round(proteinG * 4 + carbsG * 4 + fatsG * 9);
+
+    const entry = {
+      id,
+      name: food.name.trim(),
+      amount: (food.amount || "").trim(),
+      proteinG,
+      carbsG,
+      fatsG,
+      calories,
+    };
+
+    meal.loggedFoods.push(entry);
+    if (saveToLib) Storage.saveFoodToLibrary(entry);
+    Storage.saveDailyPlan(plan);
+    closeSheet();
+    render();
+  };
+
+  document.getElementById("log-food-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const name = document.getElementById("lf-name").value.trim();
+    if (!name) {
+      const err = document.getElementById("lf-error");
+      err.textContent = "Introduce el nombre del alimento.";
+      err.classList.remove("hidden");
+      return;
+    }
+    addFoodAndSave(
+      {
+        name,
+        amount: document.getElementById("lf-amount").value,
+        proteinG: document.getElementById("lf-protein").value,
+        carbsG: document.getElementById("lf-carbs").value,
+        fatsG: document.getElementById("lf-fats").value,
+        calories: document.getElementById("lf-kcal").value,
+      },
+      document.getElementById("lf-save-lib").checked
+    );
+  });
+
+  sheetContentEl.querySelectorAll("button[data-saved-idx]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const item = library[Number(btn.dataset.savedIdx)];
+      if (item) addFoodAndSave(item, true);
+    });
+  });
 }
 
 function renderRecipeHtml(meal, recipe) {
@@ -736,15 +912,76 @@ function attachOnboardingListeners() {
   });
 }
 
-function renderTodayTab(profile, plan) {
-  const consumed = estimateConsumedCalories(plan);
-  const progressPct = Math.min(100, Math.round((consumed / plan.targetCalories) * 100));
-  const completedCount = plan.meals.filter((m) => m.isCompleted).length;
+function renderDateNavBar(dateKey) {
+  const isToday = dateKey === getDateKey(new Date());
+  return `
+    <div class="date-nav" aria-label="Navegar entre días">
+      <button type="button" id="date-prev-btn" class="date-nav-btn" aria-label="Día anterior">‹</button>
+      <span class="date-nav-label">${escapeHtml(formatDateNavLabel(dateKey))}</span>
+      <button type="button" id="date-next-btn" class="date-nav-btn" aria-label="Día siguiente" ${isToday ? "disabled" : ""}>›</button>
+    </div>
+  `;
+}
+
+function renderTodayTab(profile, plan, dateKey) {
+  const headerHtml = `
+    <div class="screen-header">
+      <div>
+        <h1>Hola${profile.name ? `, ${escapeHtml(profile.name)}` : ""}</h1>
+        <p class="screen-subtitle">${plan ? `${plan.meals.filter((m) => m.isCompleted || m.loggedFoods.length > 0).length}/5 comidas` : "Sin registro"}</p>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span class="badge">${GOAL_LABELS[profile.goal]}</span>
+        <button type="button" id="open-settings-btn" class="icon-btn" aria-label="Ajustes">⚙️</button>
+      </div>
+    </div>
+    ${renderDateNavBar(dateKey)}
+  `;
+
+  if (!plan) {
+    return `
+      ${headerHtml}
+      <section class="card empty-day-card">
+        <h3>Sin registro para este día</h3>
+        <p>No guardaste comidas ni entrenamiento el ${escapeHtml(formatDateShort(parseDateKey(dateKey)))}.</p>
+        <button type="button" id="create-past-day-btn" class="btn btn-primary">Registrar este día</button>
+      </section>
+    `;
+  }
+
+  const consumed = calculateConsumedTotals(plan);
+  const progressPct = Math.min(100, Math.round((consumed.calories / plan.targetCalories) * 100));
   const workout = getWorkoutForDate(plan.date);
+  const isToday = dateKey === getDateKey(new Date());
 
   const mealCards = plan.meals
     .map((meal) => {
       const eq = getMealMacroEquivalents(meal, profile.allergiesAndRestrictions);
+      const logged = meal.getLoggedTotals();
+      const hasLogged = meal.loggedFoods.length > 0;
+      const loggedHtml = hasLogged
+        ? `
+        <div class="logged-foods">
+          <div class="logged-foods-header">
+            <span>Registrado</span>
+            <span>${logged.calories} kcal · P ${formatMacroNum(logged.proteinG)}g · C ${formatMacroNum(logged.carbsG)}g · G ${formatMacroNum(logged.fatsG)}g</span>
+          </div>
+          ${meal.loggedFoods
+            .map(
+              (f) => `
+            <div class="logged-food-item">
+              <div>
+                <strong>${escapeHtml(f.name)}</strong>${f.amount ? ` · ${escapeHtml(f.amount)}` : ""}
+                <span class="logged-food-meta">${f.calories} kcal · Prot ${formatMacroNum(f.proteinG)}g · Carb ${formatMacroNum(f.carbsG)}g · Gras ${formatMacroNum(f.fatsG)}g</span>
+              </div>
+              <button type="button" class="logged-food-del" data-del-meal-id="${escapeHtml(meal.id)}" data-del-food-id="${escapeHtml(f.id)}" aria-label="Eliminar alimento">×</button>
+            </div>`
+            )
+            .join("")}
+        </div>
+      `
+        : "";
+
       return `
       <article class="card meal-card ${meal.isCompleted ? "completed" : ""}">
         <div class="card-title-row">
@@ -755,70 +992,78 @@ function renderTodayTab(profile, plan) {
           <div class="meal-macro-row">
             <div class="meal-macro-head">
               <span>Proteínas</span>
-              <strong>${meal.targetProteinG} g</strong>
+              <strong>${hasLogged ? `${formatMacroNum(logged.proteinG)} / ${meal.targetProteinG} g` : `${meal.targetProteinG} g`}</strong>
             </div>
             ${eq.protein ? `<div class="meal-macro-hint">${escapeHtml(eq.protein)}</div>` : ""}
           </div>
           <div class="meal-macro-row">
             <div class="meal-macro-head">
               <span>Carbos</span>
-              <strong>${meal.targetCarbsG} g</strong>
+              <strong>${hasLogged ? `${formatMacroNum(logged.carbsG)} / ${meal.targetCarbsG} g` : `${meal.targetCarbsG} g`}</strong>
             </div>
             ${eq.carbs ? `<div class="meal-macro-hint">${escapeHtml(eq.carbs)}</div>` : ""}
           </div>
           <div class="meal-macro-row">
             <div class="meal-macro-head">
               <span>Grasas</span>
-              <strong>${meal.targetFatsG} g</strong>
+              <strong>${hasLogged ? `${formatMacroNum(logged.fatsG)} / ${meal.targetFatsG} g` : `${meal.targetFatsG} g`}</strong>
             </div>
             ${eq.fats ? `<div class="meal-macro-hint">${escapeHtml(eq.fats)}</div>` : ""}
           </div>
         </div>
+        ${loggedHtml}
         <div class="meal-actions">
           <label class="check-label">
             <input type="checkbox" data-meal-id="${escapeHtml(meal.id)}" ${meal.isCompleted ? "checked" : ""}>
-            Comida realizada
+            Realizada
           </label>
-          <button type="button" class="btn btn-ghost" data-suggest-meal-id="${escapeHtml(meal.id)}">
-            ${meal.lastSuggestedRecipeJSON ? "Ver idea" : "Sugerir idea"}
-          </button>
+          <div class="meal-action-buttons">
+            <button type="button" class="btn btn-secondary" style="padding:6px 10px;font-size:0.84rem;" data-log-meal-id="${escapeHtml(meal.id)}">
+              + Alimento
+            </button>
+            <button type="button" class="btn btn-ghost" data-suggest-meal-id="${escapeHtml(meal.id)}">
+              ${meal.lastSuggestedRecipeJSON ? "Ver idea" : "Sugerir idea"}
+            </button>
+          </div>
         </div>
       </article>
     `;
     })
     .join("");
 
+  const showConsumedMacros = consumed.hasLoggedFoods || consumed.calories > 0;
+
   return `
-    <div class="screen-header">
-      <div>
-        <h1>Hola${profile.name ? `, ${escapeHtml(profile.name)}` : ""}</h1>
-        <p class="screen-subtitle">${formatDateShort(plan.date)} · ${completedCount}/5 comidas</p>
-      </div>
-      <div style="display:flex;align-items:center;gap:6px;">
-        <span class="badge">${GOAL_LABELS[profile.goal]}</span>
-        <button type="button" id="open-settings-btn" class="icon-btn" aria-label="Ajustes">⚙️</button>
-      </div>
-    </div>
+    ${headerHtml}
 
     <section class="card">
       <div class="kcal-hero">
-        <span class="value">${consumed} kcal</span>
+        <span class="value">${consumed.calories} kcal</span>
         <span class="goal">de ${plan.targetCalories} kcal</span>
       </div>
       <div class="progress-track">
         <div class="progress-fill" style="width: ${progressPct}%"></div>
       </div>
       <div class="macro-pills">
-        <div class="macro-pill"><strong>${plan.targetProteinG} g</strong><span>Proteínas</span></div>
-        <div class="macro-pill"><strong>${plan.targetCarbsG} g</strong><span>Carbos</span></div>
-        <div class="macro-pill"><strong>${plan.targetFatsG} g</strong><span>Grasas</span></div>
+        <div class="macro-pill">
+          <strong>${showConsumedMacros ? `${formatMacroNum(consumed.proteinG)}/${plan.targetProteinG}` : plan.targetProteinG} g</strong>
+          <span>Proteínas</span>
+        </div>
+        <div class="macro-pill">
+          <strong>${showConsumedMacros ? `${formatMacroNum(consumed.carbsG)}/${plan.targetCarbsG}` : plan.targetCarbsG} g</strong>
+          <span>Carbos</span>
+        </div>
+        <div class="macro-pill">
+          <strong>${showConsumedMacros ? `${formatMacroNum(consumed.fatsG)}/${plan.targetFatsG}` : plan.targetFatsG} g</strong>
+          <span>Grasas</span>
+        </div>
       </div>
       <div class="toggle-row">
         <div>
-          <span class="toggle-label">¿Hoy entrenas?</span>
+          <span class="toggle-label">${isToday ? "¿Hoy entrenas?" : "¿Entrenaste este día?"}</span>
           <span class="toggle-hint">${plan.isTrainingDay ? "Día activo (+250 kcal en carbos)" : "Día de descanso (kcal base)"}</span>
         </div>
-        <label class="switch" aria-label="¿Hoy entrenas?">
+        <label class="switch" aria-label="Día de entrenamiento">
           <input id="training-toggle" type="checkbox" ${plan.isTrainingDay ? "checked" : ""}>
           <span class="slider"></span>
         </label>
@@ -829,7 +1074,7 @@ function renderTodayTab(profile, plan) {
 
     <section class="card">
       <div class="card-title-row">
-        <h3>Tu movimiento de hoy (${workout.durationMinutes} min)</h3>
+        <h3>${isToday ? "Tu movimiento de hoy" : "Movimiento del día"} (${workout.durationMinutes} min)</h3>
         <span class="badge ${plan.workoutCompleted ? "" : "badge-muted"}">${plan.workoutCompleted ? "Completado" : workout.focus}</span>
       </div>
       <p style="margin: 4px 0 6px; font-weight: 600;">${escapeHtml(workout.title)}</p>
@@ -1031,9 +1276,29 @@ function attachMainListeners(profile, latestCheckIn, plan) {
   document.getElementById("open-settings-btn")?.addEventListener("click", openSettingsSheet);
 
   if (state.tab === "today") {
+    document.getElementById("date-prev-btn")?.addEventListener("click", () => {
+      state.selectedDateKey = shiftDateKey(state.selectedDateKey, -1);
+      render();
+    });
+
+    document.getElementById("date-next-btn")?.addEventListener("click", () => {
+      const todayKey = getDateKey(new Date());
+      if (state.selectedDateKey < todayKey) {
+        state.selectedDateKey = shiftDateKey(state.selectedDateKey, 1);
+        render();
+      }
+    });
+
+    document.getElementById("create-past-day-btn")?.addEventListener("click", () => {
+      createPlanForDateKey(state.selectedDateKey);
+      render();
+    });
+
+    if (!plan) return;
+
     const toggle = document.getElementById("training-toggle");
     toggle.addEventListener("change", () => {
-      rebuildTodayPlanForTrainingToggle(toggle.checked);
+      rebuildPlanForTrainingToggle(state.selectedDateKey, toggle.checked);
       render();
     });
 
@@ -1042,6 +1307,26 @@ function attachMainListeners(profile, latestCheckIn, plan) {
         const meal = plan.meals.find((m) => m.id === cb.dataset.mealId);
         if (meal) {
           meal.isCompleted = cb.checked;
+          Storage.saveDailyPlan(plan);
+          render();
+        }
+      });
+    });
+
+    document.querySelectorAll("button[data-log-meal-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const meal = plan.meals.find((m) => m.id === btn.dataset.logMealId);
+        if (meal) openLogFoodSheet(meal, plan);
+      });
+    });
+
+    document.querySelectorAll("button[data-del-food-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const meal = plan.meals.find((m) => m.id === btn.dataset.delMealId);
+        if (meal) {
+          meal.loggedFoods = meal.loggedFoods.filter(
+            (f) => f.id !== btn.dataset.delFoodId
+          );
           Storage.saveDailyPlan(plan);
           render();
         }
@@ -1219,21 +1504,26 @@ function render() {
     return;
   }
 
-  const plan = getOrCreateTodayPlan();
+  const selectedPlan = getPlanForDateKey(state.selectedDateKey);
+  const todayPlan = getPlanForDateKey(getDateKey(new Date()));
   tabBarEl.classList.remove("hidden");
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tab === state.tab);
   });
 
   if (state.tab === "today") {
-    appEl.innerHTML = renderTodayTab(profile, plan);
+    appEl.innerHTML = renderTodayTab(profile, selectedPlan, state.selectedDateKey);
   } else if (state.tab === "evolution") {
     appEl.innerHTML = renderEvolutionTab();
   } else {
-    appEl.innerHTML = renderAssistantTab(profile, latestCheckIn, plan);
+    appEl.innerHTML = renderAssistantTab(profile, latestCheckIn, todayPlan);
   }
 
-  attachMainListeners(profile, latestCheckIn, plan);
+  attachMainListeners(
+    profile,
+    latestCheckIn,
+    state.tab === "today" ? selectedPlan : todayPlan
+  );
 }
 
 // Register Service Worker for offline PWA support

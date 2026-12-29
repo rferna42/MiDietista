@@ -722,3 +722,143 @@ body {
   color: var(--muted);
   margin: 12px 0 0;
 }
+
+/* Date Navigator */
+.date-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 6px 8px;
+  margin-bottom: 12px;
+}
+
+.date-nav-btn {
+  appearance: none;
+  border: none;
+  background: var(--surface-subtle);
+  color: var(--text);
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.date-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.date-nav-label {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* Logged Foods inside MealBlock */
+.logged-foods {
+  border-top: 1px solid var(--border);
+  margin-top: 10px;
+  padding-top: 8px;
+}
+
+.logged-foods-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--primary-dark);
+  margin-bottom: 6px;
+}
+
+.logged-food-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: #f5fbf8;
+  border: 1px solid #d7ece3;
+  border-radius: 10px;
+  margin-bottom: 6px;
+  font-size: 0.84rem;
+}
+
+.logged-food-meta {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.logged-food-del {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.15rem;
+  line-height: 1;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.logged-food-del:hover {
+  color: var(--danger);
+}
+
+.meal-actions {
+  flex-wrap: wrap;
+}
+
+.meal-action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.saved-food-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.saved-food-btn {
+  appearance: none;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  border-radius: 10px;
+  padding: 8px 10px;
+  cursor: pointer;
+  color: var(--text);
+  font-size: 0.86rem;
+}
+
+.saved-food-btn span {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.empty-day-card {
+  text-align: center;
+  padding: 28px 16px;
+}
+
+.empty-day-card p {
+  color: var(--muted);
+  font-size: 0.92rem;
+  margin: 6px 0 16px;
+}
