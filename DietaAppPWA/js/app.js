@@ -408,18 +408,16 @@ function renderOnboarding() {
         <label for="ob-name">Nombre</label>
         <input id="ob-name" type="text" value="${escapeHtml(d.name)}" placeholder="Tu nombre">
       </div>
-      <div class="field-grid">
-        <div class="field">
-          <label for="ob-birth">Fecha de nacimiento</label>
-          <input id="ob-birth" type="date" value="${escapeHtml(d.birthDate)}" required>
-        </div>
-        <div class="field">
-          <label for="ob-sex">Sexo</label>
-          <select id="ob-sex">
-            <option value="${Sex.MALE}" ${d.sex === Sex.MALE ? "selected" : ""}>Hombre</option>
-            <option value="${Sex.FEMALE}" ${d.sex === Sex.FEMALE ? "selected" : ""}>Mujer</option>
-          </select>
-        </div>
+      <div class="field">
+        <label for="ob-birth">Fecha de nacimiento</label>
+        <input id="ob-birth" type="date" value="${escapeHtml(d.birthDate)}" required>
+      </div>
+      <div class="field">
+        <label for="ob-sex">Sexo</label>
+        <select id="ob-sex">
+          <option value="${Sex.MALE}" ${d.sex === Sex.MALE ? "selected" : ""}>Hombre</option>
+          <option value="${Sex.FEMALE}" ${d.sex === Sex.FEMALE ? "selected" : ""}>Mujer</option>
+        </select>
       </div>
       <div class="field-grid">
         <div class="field">

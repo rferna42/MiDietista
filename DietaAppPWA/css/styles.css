@@ -366,6 +366,7 @@ body {
 
 .field {
   margin-bottom: 12px;
+  min-width: 0;
 }
 
 .field label {
@@ -378,7 +379,11 @@ body {
 .field input,
 .field select,
 .field textarea {
+  display: block;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
   padding: 10px 12px;
   border-radius: 12px;
   border: 1px solid var(--border);
@@ -386,6 +391,12 @@ body {
   color: var(--text);
   font-size: 1rem;
   font-family: inherit;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.field input[type="date"] {
+  line-height: 1.25;
 }
 
 .field input:focus,
@@ -397,8 +408,12 @@ body {
 
 .field-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
+}
+
+.field-grid > * {
+  min-width: 0;
 }
 
 .day-chips {
