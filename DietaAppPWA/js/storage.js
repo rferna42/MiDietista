@@ -90,18 +90,41 @@ export const Storage = {
   saveFoodToLibrary(food) {
     const name = String(food.name || "").trim();
     if (!name) return;
+    const proteinG = Math.round((Number(food.proteinG) || 0) * 10) / 10;
+    const carbsG = Math.round((Number(food.carbsG) || 0) * 10) / 10;
+    const fatsG = Math.round((Number(food.fatsG) || 0) * 10) / 10;
+    const calories =
+      Math.round(Number(food.calories)) ||
+      Math.round(proteinG * 4 + carbsG * 4 + fatsG * 9);
     const list = this.getFoodLibrary().filter(
       (item) => item.name.toLowerCase() !== name.toLowerCase()
     );
     list.unshift({
       name,
       amount: String(food.amount || "").trim(),
-      proteinG: Math.round((Number(food.proteinG) || 0) * 10) / 10,
-      carbsG: Math.round((Number(food.carbsG) || 0) * 10) / 10,
-      fatsG: Math.round((Number(food.fatsG) || 0) * 10) / 10,
-      calories: Math.round(Number(food.calories) || 0),
+      proteinG,
+      carbsG,
+      fatsG,
+      calories,
     });
-    writeJSON(KEYS.FOOD_LIBRARY, list.slice(0, 60));
+    writeJSON(KEYS.FOOD_LIBRARY, list.slice(0, 150));
+  },
+
+  updateFoodInLibrary(originalName, food) {
+    const prevKey = String(originalName || "").trim().toLowerCase();
+    const list = this.getFoodLibrary().filter(
+      (item) => item.name.toLowerCase() !== prevKey
+    );
+    writeJSON(KEYS.FOOD_LIBRARY, list);
+    this.saveFoodToLibrary(food);
+  },
+
+  deleteFoodFromLibrary(name) {
+    const key = String(name || "").trim().toLowerCase();
+    const list = this.getFoodLibrary().filter(
+      (item) => item.name.toLowerCase() !== key
+    );
+    writeJSON(KEYS.FOOD_LIBRARY, list);
   },
 
   getCustomBaseCalories() {

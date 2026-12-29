@@ -653,8 +653,8 @@ body {
   border: 1px solid rgba(46, 90, 68, 0.1);
   box-shadow: 0 10px 28px rgba(46, 90, 68, 0.12);
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
   z-index: 20;
 }
 
@@ -669,7 +669,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  font-size: 0.74rem;
+  font-size: 0.69rem;
   font-weight: 600;
   cursor: pointer;
   transition: background 0.2s ease, color 0.2s ease;
@@ -999,4 +999,74 @@ body {
 
 .btn-warm-outline:hover {
   background: var(--warm-soft);
+}
+
+/* Mis Alimentos Tab */
+.foods-search {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.95rem;
+  font-family: inherit;
+  margin-bottom: 12px;
+  box-shadow: var(--shadow-card);
+}
+
+.foods-search:focus {
+  outline: 2px solid var(--primary-soft);
+  border-color: var(--primary);
+}
+
+.food-lib-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.food-lib-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.food-lib-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.food-lib-amount {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.food-lib-macros {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.food-lib-pill {
+  border-radius: 10px;
+  padding: 6px 8px;
+  font-size: 0.78rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.food-lib-pill strong {
+  display: block;
+  font-size: 0.88rem;
+}
+
+.food-lib-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
 }
