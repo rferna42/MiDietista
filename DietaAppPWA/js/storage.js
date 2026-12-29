@@ -1,0 +1,109 @@
+import { BodyCheckIn, DailyPlan, UserProfile } from "./models.js";
+
+const KEYS = Object.freeze({
+  PROFILE: "midietista_profile_v1",
+  CHECK_INS: "midietista_checkins_v1",
+  DAILY_PLANS: "midietista_daily_plans_v1",
+  CUSTOM_BASE_CALORIES: "midietista_base_calories_v1",
+  SETTINGS: "midietista_settings_v1",
+  CHAT_HISTORY: "midietista_chat_history_v1",
+});
+
+function readJSON(key, fallback = null) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJSON(key, value) {
+  localStorage.setItem(key, JSON.stringify(value));
+}
+
+export function getDateKey(date = new Date()) {
+  const d = date instanceof Date ? date : new Date(date);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export const Storage = {
+  getProfile() {
+    const data = readJSON(KEYS.PROFILE);
+    return data ? new UserProfile(data) : null;
+  },
+
+  saveProfile(profile) {
+    writeJSON(KEYS.PROFILE, profile.toJSON());
+  },
+
+  getCheckIns() {
+    const list = readJSON(KEYS.CHECK_INS, []);
+    return list
+      .map((item) => new BodyCheckIn(item))
+      .sort((a, b) => a.date.getTime() - b.date.getTime());
+  },
+
+  getLatestCheckIn() {
+    const list = this.getCheckIns();
+    return list.length ? list[list.length - 1] : null;
+  },
+
+  addCheckIn(checkIn) {
+    const list = this.getCheckIns();
+    list.push(checkIn);
+    writeJSON(
+      KEYS.CHECK_INS,
+      list.map((c) => c.toJSON())
+    );
+  },
+
+  getDailyPlan(date = new Date()) {
+    const all = readJSON(KEYS.DAILY_PLANS, {});
+    const data = all[getDateKey(date)];
+    return data ? new DailyPlan(data) : null;
+  },
+
+  saveDailyPlan(plan) {
+    const all = readJSON(KEYS.DAILY_PLANS, {});
+    all[getDateKey(plan.date)] = plan.toJSON();
+    writeJSON(KEYS.DAILY_PLANS, all);
+  },
+
+  getCustomBaseCalories() {
+    const val = readJSON(KEYS.CUSTOM_BASE_CALORIES, null);
+    return typeof val === "number" ? val : null;
+  },
+
+  saveCustomBaseCalories(calories) {
+    writeJSON(KEYS.CUSTOM_BASE_CALORIES, Math.round(Number(calories)));
+  },
+
+  getSettings() {
+    return readJSON(KEYS.SETTINGS, {
+      geminiApiKey: "",
+      geminiProxyUrl: "",
+      geminiModel: "gemini-2.5-flash",
+      firebaseConfigJSON: "",
+    });
+  },
+
+  saveSettings(settings) {
+    writeJSON(KEYS.SETTINGS, settings);
+  },
+
+  getChatHistory() {
+    return readJSON(KEYS.CHAT_HISTORY, []);
+  },
+
+  saveChatHistory(messages) {
+    writeJSON(KEYS.CHAT_HISTORY, messages.slice(-40));
+  },
+
+  clearAll() {
+    Object.values(KEYS).forEach((key) => localStorage.removeItem(key));
+  },
+};

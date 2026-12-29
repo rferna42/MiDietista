@@ -1,0 +1,11 @@
+{
+  "name": "MiDietista",
+  "short_name": "MiDietista",
+  "description": "Control nutricional por bloques de macronutrientes, check-in bisemanal y micro-rutinas.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f6f7f9",
+  "theme_color": "#1f7a5c",
+  "orientation": "portrait",
+  "lang": "es"
+}

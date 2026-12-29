@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="MiDietista">
+  <meta name="theme-color" content="#1f7a5c">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="stylesheet" href="./css/styles.css">
+  <title>MiDietista</title>
+</head>
+<body>
+  <div id="app" class="app-shell"></div>
+
+  <nav id="tab-bar" class="tab-bar hidden" aria-label="Navegación principal">
+    <button type="button" class="tab-btn active" data-tab="today">
+      <span class="tab-icon" aria-hidden="true">🍽️</span>
+      <span>Hoy</span>
+    </button>
+    <button type="button" class="tab-btn" data-tab="evolution">
+      <span class="tab-icon" aria-hidden="true">📈</span>
+      <span>Evolución</span>
+    </button>
+    <button type="button" class="tab-btn" data-tab="assistant">
+      <span class="tab-icon" aria-hidden="true">💬</span>
+      <span>Asistente</span>
+    </button>
+  </nav>
+
+  <div id="sheet-backdrop" class="sheet-backdrop hidden" aria-hidden="true">
+    <div id="sheet-modal" class="sheet-modal" role="dialog" aria-modal="true">
+      <div class="sheet-handle"></div>
+      <div id="sheet-content"></div>
+      <button type="button" id="sheet-close" class="btn btn-secondary full-width">Cerrar</button>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
