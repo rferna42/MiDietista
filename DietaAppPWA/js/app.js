@@ -954,17 +954,35 @@ function renderTodayTab(profile, plan, dateKey) {
   const workout = getWorkoutForDate(plan.date);
   const isToday = dateKey === getDateKey(new Date());
 
+  const totalMacrosKcal =
+    plan.targetProteinG * 4 + plan.targetCarbsG * 4 + plan.targetFatsG * 9;
+
   const mealCards = plan.meals
     .map((meal) => {
       const eq = getMealMacroEquivalents(meal, profile.allergiesAndRestrictions);
       const logged = meal.getLoggedTotals();
       const hasLogged = meal.loggedFoods.length > 0;
+      const mealMacrosKcal =
+        meal.targetProteinG * 4 + meal.targetCarbsG * 4 + meal.targetFatsG * 9;
+      const mealTargetKcal =
+        totalMacrosKcal > 0
+          ? Math.round((mealMacrosKcal / totalMacrosKcal) * plan.targetCalories)
+          : Math.round(mealMacrosKcal);
+      const kcalDiff = logged.calories - mealTargetKcal;
+      const isOver = hasLogged && kcalDiff > Math.max(25, mealTargetKcal * 0.05);
+      const diffLabel = hasLogged
+        ? kcalDiff > 0
+          ? `+${kcalDiff} kcal`
+          : kcalDiff < 0
+            ? `Faltan ${Math.abs(kcalDiff)} kcal`
+            : "En objetivo"
+        : "";
       const loggedHtml = hasLogged
         ? `
         <div class="logged-foods">
           <div class="logged-foods-header">
-            <span>Registrado</span>
-            <span>${logged.calories} kcal · P ${formatMacroNum(logged.proteinG)}g · C ${formatMacroNum(logged.carbsG)}g · G ${formatMacroNum(logged.fatsG)}g</span>
+            <span>Registrado · ${escapeHtml(diffLabel)}</span>
+            <span>${logged.calories} / ${mealTargetKcal} kcal</span>
           </div>
           ${meal.loggedFoods
             .map(
@@ -986,7 +1004,12 @@ function renderTodayTab(profile, plan, dateKey) {
       <article class="card meal-card ${meal.isCompleted ? "completed" : ""}">
         <div class="card-title-row">
           <h3>${MEAL_LABELS[meal.type]}</h3>
-          ${meal.targetVeggiesG > 0 ? `<span class="badge">~${meal.targetVeggiesG}g verdura</span>` : ""}
+          <div class="meal-header-badges">
+            <span class="badge ${isOver ? "badge-danger" : hasLogged ? "" : "badge-muted"}">
+              ${hasLogged ? `${logged.calories} / ${mealTargetKcal} kcal` : `~${mealTargetKcal} kcal`}
+            </span>
+            ${meal.targetVeggiesG > 0 ? `<span class="badge">~${meal.targetVeggiesG}g verdura</span>` : ""}
+          </div>
         </div>
         <div class="meal-macro-list">
           <div class="meal-macro-row">

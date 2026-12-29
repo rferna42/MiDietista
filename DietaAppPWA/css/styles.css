@@ -862,3 +862,16 @@ body {
   font-size: 0.92rem;
   margin: 6px 0 16px;
 }
+
+.meal-header-badges {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.badge-danger {
+  background: #fdecec;
+  color: var(--danger);
+}
