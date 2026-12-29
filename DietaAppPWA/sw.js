@@ -1,4 +1,4 @@
-const CACHE_NAME = "midietista-pwa-v8";
+const CACHE_NAME = "midietista-pwa-v9";
 const ASSETS = [
   "./",
   "./index.html",
@@ -39,15 +39,16 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
+  // Network-first so deployed updates always load immediately; fall back to cache offline
   event.respondWith(
-    caches.match(event.request).then(
-      (cached) =>
-        cached ||
-        fetch(event.request).then((response) => {
+    fetch(event.request, { cache: "no-store" })
+      .then((response) => {
+        if (response && response.ok) {
           const clone = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-          return response;
-        })
-    )
+        }
+        return response;
+      })
+      .catch(() => caches.match(event.request))
   );
 });
