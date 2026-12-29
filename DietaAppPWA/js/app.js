@@ -57,7 +57,7 @@ const sheetCloseEl = document.getElementById("sheet-close");
 
 const state = {
   tab: "today",
-  onboardingStep: 1,
+  onboardingStep: 0,
   onboardingError: "",
   onboardingDraft: {
     name: "",
@@ -998,7 +998,7 @@ function attachMainListeners(profile, latestCheckIn, plan) {
     document.getElementById("confirm-reset-btn")?.addEventListener("click", () => {
       Storage.clearAll();
       state.confirmingReset = false;
-      state.onboardingStep = 1;
+      state.onboardingStep = 0;
       state.showCheckInForm = false;
       state.chatMessages = [DEFAULT_WELCOME_MESSAGE];
       render();

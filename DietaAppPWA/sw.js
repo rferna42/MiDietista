@@ -1,4 +1,4 @@
-const CACHE_NAME = "midietista-pwa-v2";
+const CACHE_NAME = "midietista-pwa-v3";
 const ASSETS = [
   "./",
   "./index.html",
