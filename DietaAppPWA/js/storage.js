@@ -8,7 +8,15 @@ const KEYS = Object.freeze({
   SETTINGS: "midietista_settings_v1",
   CHAT_HISTORY: "midietista_chat_history_v1",
   FOOD_LIBRARY: "midietista_food_library_v1",
+  SPORT_LIBRARY: "midietista_sport_library_v1",
 });
+
+const DEFAULT_SPORTS = [
+  { name: "Caminar rápido", durationMinutes: 30, caloriesBurned: 150 },
+  { name: "Correr", durationMinutes: 30, caloriesBurned: 300 },
+  { name: "Bicicleta", durationMinutes: 30, caloriesBurned: 240 },
+  { name: "Fuerza / Gimnasio", durationMinutes: 45, caloriesBurned: 250 },
+];
 
 function readJSON(key, fallback = null) {
   try {
@@ -163,6 +171,41 @@ export const Storage = {
     writeJSON(KEYS.CHAT_HISTORY, messages.slice(-40));
   },
 
+  getSportLibrary() {
+    const saved = readJSON(KEYS.SPORT_LIBRARY, null);
+    if (Array.isArray(saved) && saved.length > 0) return saved;
+    return DEFAULT_SPORTS.map((s) => ({ ...s }));
+  },
+
+  saveSportToLibrary(sport) {
+    const name = String(sport.name || "").trim();
+    if (!name) return;
+    const durationMinutes = Math.max(1, Math.round(Number(sport.durationMinutes) || 30));
+    const caloriesBurned = Math.max(0, Math.round(Number(sport.caloriesBurned) || 0));
+    const list = this.getSportLibrary().filter(
+      (item) => item.name.toLowerCase() !== name.toLowerCase()
+    );
+    list.unshift({ name, durationMinutes, caloriesBurned });
+    writeJSON(KEYS.SPORT_LIBRARY, list.slice(0, 80));
+  },
+
+  updateSportInLibrary(originalName, sport) {
+    const prevKey = String(originalName || "").trim().toLowerCase();
+    const list = this.getSportLibrary().filter(
+      (item) => item.name.toLowerCase() !== prevKey
+    );
+    writeJSON(KEYS.SPORT_LIBRARY, list);
+    this.saveSportToLibrary(sport);
+  },
+
+  deleteSportFromLibrary(name) {
+    const key = String(name || "").trim().toLowerCase();
+    const list = this.getSportLibrary().filter(
+      (item) => item.name.toLowerCase() !== key
+    );
+    writeJSON(KEYS.SPORT_LIBRARY, list);
+  },
+
   exportSnapshot() {
     return {
       profile: readJSON(KEYS.PROFILE, null),
@@ -170,6 +213,7 @@ export const Storage = {
       dailyPlans: readJSON(KEYS.DAILY_PLANS, {}),
       customBaseCalories: readJSON(KEYS.CUSTOM_BASE_CALORIES, null),
       foodLibrary: readJSON(KEYS.FOOD_LIBRARY, []),
+      sportLibrary: readJSON(KEYS.SPORT_LIBRARY, null),
       chatHistory: readJSON(KEYS.CHAT_HISTORY, []),
     };
   },
@@ -186,6 +230,9 @@ export const Storage = {
     }
     if (Array.isArray(data.foodLibrary)) {
       writeJSON(KEYS.FOOD_LIBRARY, data.foodLibrary);
+    }
+    if (Array.isArray(data.sportLibrary)) {
+      writeJSON(KEYS.SPORT_LIBRARY, data.sportLibrary);
     }
     if (Array.isArray(data.chatHistory)) {
       writeJSON(KEYS.CHAT_HISTORY, data.chatHistory);

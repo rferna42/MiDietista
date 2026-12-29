@@ -204,6 +204,7 @@ export class DailyPlan {
     targetCarbsG = 0,
     targetFatsG = 0,
     workoutCompleted = false,
+    loggedWorkouts = [],
     meals = [],
   } = {}) {
     this.id = id;
@@ -214,13 +215,26 @@ export class DailyPlan {
     this.targetCarbsG = Math.round(Number(targetCarbsG));
     this.targetFatsG = Math.round(Number(targetFatsG));
     this.workoutCompleted = Boolean(workoutCompleted);
+    this.loggedWorkouts = Array.isArray(loggedWorkouts)
+      ? loggedWorkouts.map((w) => ({
+          id: w.id || generateId(),
+          name: String(w.name || "").trim(),
+          durationMinutes: Math.max(1, Math.round(Number(w.durationMinutes) || 30)),
+          caloriesBurned: Math.max(0, Math.round(Number(w.caloriesBurned) || 0)),
+        }))
+      : [];
     this.meals = meals.map((m) => (m instanceof MealBlock ? m : new MealBlock(m)));
+  }
+
+  getBurnedCalories() {
+    return this.loggedWorkouts.reduce((sum, w) => sum + (Number(w.caloriesBurned) || 0), 0);
   }
 
   toJSON() {
     return {
       ...this,
       date: this.date.toISOString(),
+      loggedWorkouts: this.loggedWorkouts.map((w) => ({ ...w })),
       meals: this.meals.map((m) => m.toJSON()),
     };
   }

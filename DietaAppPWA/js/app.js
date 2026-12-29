@@ -191,19 +191,31 @@ function getPlanForDateKey(dateKey) {
   return null;
 }
 
-function rebuildPlanForTrainingToggle(dateKey, isTrainingDay) {
+function rebuildPlanForTrainingToggle(dateKey, isTrainingDay, nextLoggedWorkouts = undefined) {
   const profile = Storage.getProfile();
   const latestCheckIn = Storage.getLatestCheckIn();
   const current = Storage.getDailyPlanByKey(dateKey);
   if (!profile || !latestCheckIn) return;
+
+  const workouts =
+    nextLoggedWorkouts !== undefined
+      ? nextLoggedWorkouts
+      : isTrainingDay && current
+        ? current.loggedWorkouts
+        : [];
+
+  const totalBurned = workouts.reduce((sum, w) => sum + (Number(w.caloriesBurned) || 0), 0);
 
   const updated = NutritionCalculator.buildDailyPlan({
     userProfile: profile,
     latestCheckIn,
     date: parseDateKey(dateKey),
     isTrainingDay,
+    trainingExtraCalories: isTrainingDay && totalBurned > 0 ? totalBurned : null,
     baseCaloriesOverride: Storage.getCustomBaseCalories(),
   });
+
+  updated.loggedWorkouts = isTrainingDay ? workouts : [];
 
   if (current) {
     updated.workoutCompleted = current.workoutCompleted;
@@ -1278,30 +1290,47 @@ function renderTodayTab(profile, plan, dateKey) {
       <div class="toggle-row">
         <div>
           <span class="toggle-label">${isToday ? "¿Hoy entrenas?" : "¿Entrenaste este día?"}</span>
-          <span class="toggle-hint">${plan.isTrainingDay ? "Día activo (+250 kcal en carbos)" : "Día de descanso (kcal base)"}</span>
+          <span class="toggle-hint">
+            ${
+              plan.isTrainingDay
+                ? plan.loggedWorkouts.length > 0
+                  ? `${plan.loggedWorkouts.length} deporte${plan.loggedWorkouts.length === 1 ? "" : "s"} · +${plan.getBurnedCalories()} kcal en carbos`
+                  : "Día activo (+250 kcal por defecto)"
+                : "Día de descanso (kcal base)"
+            }
+          </span>
         </div>
         <label class="switch" aria-label="Día de entrenamiento">
           <input id="training-toggle" type="checkbox" ${plan.isTrainingDay ? "checked" : ""}>
           <span class="slider"></span>
         </label>
       </div>
+      ${
+        plan.isTrainingDay
+          ? `
+        <div class="sport-summary-row">
+          <div class="sport-chip-list">
+            ${
+              plan.loggedWorkouts.length > 0
+                ? plan.loggedWorkouts
+                    .map(
+                      (w) =>
+                        `<span class="badge">${escapeHtml(w.name)} · ${w.caloriesBurned} kcal</span>`
+                    )
+                    .join("")
+                : `<span class="screen-subtitle">Sin deportes específicos seleccionados</span>`
+            }
+          </div>
+          <button type="button" id="pick-day-sports-btn" class="btn btn-secondary btn-sm">
+            ${plan.loggedWorkouts.length > 0 ? "Editar" : "Elegir deportes"}
+          </button>
+        </div>
+      `
+          : ""
+      }
     </section>
 
     ${mealCards}
-
-    <section class="card">
-      <div class="card-title-row">
-        <h3>${isToday ? "Tu movimiento de hoy" : "Movimiento del día"} (${workout.durationMinutes} min)</h3>
-        <span class="badge ${plan.workoutCompleted ? "" : "badge-muted"}">${plan.workoutCompleted ? "Completado" : workout.focus}</span>
-      </div>
-      <p style="margin: 4px 0 6px; font-weight: 600;">${escapeHtml(workout.title)}</p>
-      <ul class="exercise-list">
-        ${workout.exercises.map((ex) => `<li>${escapeHtml(ex)}</li>`).join("")}
-      </ul>
-      <button type="button" id="workout-toggle-btn" class="btn ${plan.workoutCompleted ? "btn-secondary" : "btn-primary"} full-width">
-        ${plan.workoutCompleted ? "Desmarcar rutina" : "Marcar rutina completada"}
-      </button>
-    </section>
   `;
 }
 
@@ -1497,6 +1526,216 @@ function renderFoodsTab() {
   `;
 }
 
+function openSportEditorSheet(existingSport = null) {
+  const isEditing = Boolean(existingSport);
+  const sport = existingSport || {
+    name: "",
+    durationMinutes: 30,
+    caloriesBurned: 250,
+  };
+
+  openSheet(`
+    <h2 style="margin: 0 0 4px;">${isEditing ? "Editar deporte" : "Nuevo deporte"}</h2>
+    <p class="screen-subtitle" style="margin-bottom: 12px;">Indica el tiempo de referencia y las kcal aproximadas quemadas.</p>
+    <form id="sport-lib-form">
+      <div class="field">
+        <label for="sp-name">Deporte o actividad *</label>
+        <input id="sp-name" type="text" value="${escapeHtml(sport.name)}" placeholder="Ej: Pádel, Natación, Correr" required>
+      </div>
+      <div class="field-grid">
+        <div class="field">
+          <label for="sp-duration">Tiempo (min) *</label>
+          <input id="sp-duration" type="number" step="5" min="1" value="${escapeHtml(sport.durationMinutes)}" required>
+        </div>
+        <div class="field">
+          <label for="sp-kcal">Kcal aprox *</label>
+          <input id="sp-kcal" type="number" step="10" min="1" value="${escapeHtml(sport.caloriesBurned)}" required>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary full-width" style="margin-bottom:8px;">
+        ${isEditing ? "Guardar cambios" : "Guardar deporte"}
+      </button>
+    </form>
+  `);
+
+  document.getElementById("sport-lib-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const payload = {
+      name: document.getElementById("sp-name").value.trim(),
+      durationMinutes: Number(document.getElementById("sp-duration").value),
+      caloriesBurned: Number(document.getElementById("sp-kcal").value),
+    };
+    if (!payload.name) return;
+
+    if (isEditing) {
+      Storage.updateSportInLibrary(existingSport.name, payload);
+    } else {
+      Storage.saveSportToLibrary(payload);
+    }
+    closeSheet();
+    render();
+  });
+}
+
+function openSelectDaySportsSheet(plan, dateKey) {
+  const library = Storage.getSportLibrary();
+  const currentNames = new Set(
+    (plan?.loggedWorkouts || []).map((w) => w.name.toLowerCase())
+  );
+
+  openSheet(`
+    <h2 style="margin: 0 0 4px;">¿Qué deporte has hecho?</h2>
+    <p class="screen-subtitle" style="margin-bottom: 12px;">
+      Puedes marcar uno o varios. Tu dieta se recalculará con el total de kcal quemadas.
+    </p>
+    <form id="day-sports-form">
+      <div class="sport-picker-list">
+        ${library
+          .map((s, idx) => {
+            const checked = currentNames.has(s.name.toLowerCase());
+            return `
+          <label class="sport-picker-item">
+            <input type="checkbox" data-sport-idx="${idx}" ${checked ? "checked" : ""}>
+            <div>
+              <strong>${escapeHtml(s.name)}</strong>
+              <span class="logged-food-meta">${s.durationMinutes} min · ~${s.caloriesBurned} kcal</span>
+            </div>
+          </label>`;
+          })
+          .join("")}
+      </div>
+      <p id="day-sports-total" class="screen-subtitle" style="margin: 10px 0;"></p>
+      <button type="submit" class="btn btn-primary full-width" style="margin-bottom: 8px;">
+        Aplicar y recalcular dieta
+      </button>
+    </form>
+  `);
+
+  const form = document.getElementById("day-sports-form");
+  const totalEl = document.getElementById("day-sports-total");
+  const updateTotal = () => {
+    const selected = Array.from(form.querySelectorAll("input[data-sport-idx]:checked")).map(
+      (cb) => library[Number(cb.dataset.sportIdx)]
+    );
+    const total = selected.reduce((sum, s) => sum + (Number(s?.caloriesBurned) || 0), 0);
+    totalEl.textContent = selected.length
+      ? `${selected.length} deporte${selected.length === 1 ? "" : "s"} · +${total} kcal quemadas aprox`
+      : "Sin seleccionar (se mantendrá +250 kcal por defecto si el día sigue activo)";
+  };
+  updateTotal();
+  form.addEventListener("change", updateTotal);
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const selected = Array.from(form.querySelectorAll("input[data-sport-idx]:checked")).map(
+      (cb) => {
+        const s = library[Number(cb.dataset.sportIdx)];
+        return {
+          id:
+            typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+              ? crypto.randomUUID()
+              : `sp-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+          name: s.name,
+          durationMinutes: s.durationMinutes,
+          caloriesBurned: s.caloriesBurned,
+        };
+      }
+    );
+    rebuildPlanForTrainingToggle(dateKey, true, selected);
+    closeSheet();
+    render();
+  });
+}
+
+function renderSportsTab(plan, dateKey) {
+  const library = Storage.getSportLibrary();
+  const activeWorkouts = plan?.loggedWorkouts || [];
+  const totalBurned = plan ? plan.getBurnedCalories() : 0;
+  const targetDate = plan ? plan.date : parseDateKey(dateKey);
+  const workout = getWorkoutForDate(targetDate);
+  const isToday = dateKey === getDateKey(new Date());
+
+  const activeListHtml = activeWorkouts.length
+    ? activeWorkouts
+        .map(
+          (w) => `
+      <div class="logged-food-item">
+        <div>
+          <strong>${escapeHtml(w.name)}</strong>
+          <span class="logged-food-meta">${w.durationMinutes} min · ~${w.caloriesBurned} kcal quemadas</span>
+        </div>
+        <button type="button" class="logged-food-del" data-remove-day-sport="${escapeHtml(w.id)}" aria-label="Quitar deporte">×</button>
+      </div>`
+        )
+        .join("")
+    : `<p class="screen-subtitle" style="margin: 4px 0 10px;">Aún no has añadido deportes para ${isToday ? "hoy" : "este día"}.</p>`;
+
+  const libraryHtml = library
+    .map(
+      (s) => `
+    <article class="card food-lib-card">
+      <div class="food-lib-head">
+        <div>
+          <h3 class="food-lib-title">${escapeHtml(s.name)}</h3>
+          <span class="food-lib-amount">${s.durationMinutes} min</span>
+        </div>
+        <span class="badge badge-warm">~${s.caloriesBurned} kcal</span>
+      </div>
+      <div class="food-lib-actions">
+        <button type="button" class="btn btn-primary btn-sm" data-quick-add-sport="${escapeHtml(s.name)}">+ Añadir al día</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-edit-sport-name="${escapeHtml(s.name)}">Editar</button>
+        <button type="button" class="btn btn-danger-ghost" data-delete-sport-name="${escapeHtml(s.name)}">Borrar</button>
+      </div>
+    </article>`
+    )
+    .join("");
+
+  return `
+    <div class="screen-header">
+      <div>
+        <h1>Deporte</h1>
+        <p class="screen-subtitle">${formatDateNavLabel(dateKey)}</p>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button type="button" id="add-lib-sport-btn" class="btn btn-primary btn-sm">+ Nuevo</button>
+        <button type="button" id="open-settings-btn" class="icon-btn" aria-label="Ajustes">⚙️</button>
+      </div>
+    </div>
+
+    <section class="card">
+      <div class="card-title-row">
+        <h2>Deportes del día</h2>
+        <span class="badge ${totalBurned > 0 ? "" : "badge-muted"}">${totalBurned > 0 ? `+${totalBurned} kcal` : "0 kcal"}</span>
+      </div>
+      ${activeListHtml}
+      <button type="button" id="sports-pick-day-btn" class="btn btn-secondary full-width">
+        ${activeWorkouts.length ? "Elegir / editar deportes del día" : "Seleccionar deportes realizados"}
+      </button>
+    </section>
+
+    <section class="card">
+      <div class="card-title-row">
+        <h3>Recomendación en casa (${workout.durationMinutes} min)</h3>
+        <span class="badge ${plan?.workoutCompleted ? "" : "badge-warm"}">${plan?.workoutCompleted ? "Completada" : "Para tu déficit"}</span>
+      </div>
+      <p style="margin: 4px 0 6px; font-weight: 600;">${escapeHtml(workout.title)}</p>
+      <ul class="exercise-list">
+        ${workout.exercises.map((ex) => `<li>${escapeHtml(ex)}</li>`).join("")}
+      </ul>
+      ${
+        plan
+          ? `<button type="button" id="workout-toggle-btn" class="btn ${plan.workoutCompleted ? "btn-secondary" : "btn-primary"} full-width">
+              ${plan.workoutCompleted ? "Desmarcar rutina" : "Marcar rutina completada"}
+            </button>`
+          : ""
+      }
+    </section>
+
+    <h3 style="margin: 16px 0 10px; font-size: 1rem;">Mis deportes (${library.length})</h3>
+    ${libraryHtml}
+  `;
+}
+
 function renderEvolutionTab() {
   const checkIns = Storage.getCheckIns();
   const latest = checkIns[checkIns.length - 1];
@@ -1656,8 +1895,19 @@ function attachMainListeners(profile, latestCheckIn, plan) {
 
     const toggle = document.getElementById("training-toggle");
     toggle.addEventListener("change", () => {
-      rebuildPlanForTrainingToggle(state.selectedDateKey, toggle.checked);
-      render();
+      if (toggle.checked) {
+        rebuildPlanForTrainingToggle(state.selectedDateKey, true);
+        render();
+        const updatedPlan = getPlanForDateKey(state.selectedDateKey);
+        if (updatedPlan) openSelectDaySportsSheet(updatedPlan, state.selectedDateKey);
+      } else {
+        rebuildPlanForTrainingToggle(state.selectedDateKey, false, []);
+        render();
+      }
+    });
+
+    document.getElementById("pick-day-sports-btn")?.addEventListener("click", () => {
+      openSelectDaySportsSheet(plan, state.selectedDateKey);
     });
 
     document.querySelectorAll("input[data-meal-id]").forEach((cb) => {
@@ -1697,11 +1947,71 @@ function attachMainListeners(profile, latestCheckIn, plan) {
         if (meal) openMealSuggestionSheet(meal, profile, plan, false);
       });
     });
+  } else if (state.tab === "sports") {
+    document.getElementById("add-lib-sport-btn")?.addEventListener("click", () => {
+      openSportEditorSheet(null);
+    });
 
-    document.getElementById("workout-toggle-btn").addEventListener("click", () => {
+    document.getElementById("sports-pick-day-btn")?.addEventListener("click", () => {
+      const targetPlan = plan || createPlanForDateKey(state.selectedDateKey);
+      if (targetPlan) openSelectDaySportsSheet(targetPlan, state.selectedDateKey);
+    });
+
+    document.getElementById("workout-toggle-btn")?.addEventListener("click", () => {
+      if (!plan) return;
       plan.workoutCompleted = !plan.workoutCompleted;
       Storage.saveDailyPlan(plan);
       render();
+    });
+
+    document.querySelectorAll("button[data-remove-day-sport]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!plan) return;
+        const next = plan.loggedWorkouts.filter((w) => w.id !== btn.dataset.removeDaySport);
+        rebuildPlanForTrainingToggle(state.selectedDateKey, next.length > 0, next);
+        render();
+      });
+    });
+
+    document.querySelectorAll("button[data-quick-add-sport]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const sport = Storage.getSportLibrary().find(
+          (s) => s.name.toLowerCase() === btn.dataset.quickAddSport.toLowerCase()
+        );
+        if (!sport) return;
+        const targetPlan = plan || createPlanForDateKey(state.selectedDateKey);
+        if (!targetPlan) return;
+        const next = [
+          ...targetPlan.loggedWorkouts,
+          {
+            id:
+              typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+                ? crypto.randomUUID()
+                : `sp-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+            name: sport.name,
+            durationMinutes: sport.durationMinutes,
+            caloriesBurned: sport.caloriesBurned,
+          },
+        ];
+        rebuildPlanForTrainingToggle(state.selectedDateKey, true, next);
+        render();
+      });
+    });
+
+    document.querySelectorAll("button[data-edit-sport-name]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const sport = Storage.getSportLibrary().find(
+          (s) => s.name.toLowerCase() === btn.dataset.editSportName.toLowerCase()
+        );
+        if (sport) openSportEditorSheet(sport);
+      });
+    });
+
+    document.querySelectorAll("button[data-delete-sport-name]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        Storage.deleteSportFromLibrary(btn.dataset.deleteSportName);
+        render();
+      });
     });
   } else if (state.tab === "foods") {
     document.getElementById("add-lib-food-btn")?.addEventListener("click", () => {
@@ -1913,6 +2223,8 @@ function render() {
     appEl.innerHTML = renderTodayTab(profile, selectedPlan, state.selectedDateKey);
   } else if (state.tab === "foods") {
     appEl.innerHTML = renderFoodsTab();
+  } else if (state.tab === "sports") {
+    appEl.innerHTML = renderSportsTab(selectedPlan, state.selectedDateKey);
   } else if (state.tab === "evolution") {
     appEl.innerHTML = renderEvolutionTab();
   } else {
@@ -2003,6 +2315,9 @@ function initCloudSync() {
   "saveFoodToLibrary",
   "updateFoodInLibrary",
   "deleteFoodFromLibrary",
+  "saveSportToLibrary",
+  "updateSportInLibrary",
+  "deleteSportFromLibrary",
   "saveCustomBaseCalories",
   "saveChatHistory",
 ].forEach((methodName) => {

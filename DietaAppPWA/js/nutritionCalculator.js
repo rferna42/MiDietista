@@ -107,13 +107,17 @@ export class NutritionCalculator {
     };
   }
 
-  static adjustMacrosForTrainingDay(baseMacros, isTrainingDay) {
+  static adjustMacrosForTrainingDay(baseMacros, isTrainingDay, extraCalories = null) {
     if (!isTrainingDay) {
       return { ...baseMacros };
     }
-    const extraCarbsG = Math.round(TRAINING_DAY_EXTRA_KCAL / 4);
+    const addedKcal =
+      extraCalories !== null && Number.isFinite(Number(extraCalories)) && Number(extraCalories) > 0
+        ? Math.round(Number(extraCalories))
+        : TRAINING_DAY_EXTRA_KCAL;
+    const extraCarbsG = Math.round(addedKcal / 4);
     return {
-      calories: baseMacros.calories + TRAINING_DAY_EXTRA_KCAL,
+      calories: baseMacros.calories + addedKcal,
       proteinG: baseMacros.proteinG,
       carbsG: baseMacros.carbsG + extraCarbsG,
       fatsG: baseMacros.fatsG,
@@ -182,6 +186,7 @@ export class NutritionCalculator {
     latestCheckIn,
     date = new Date(),
     isTrainingDay = null,
+    trainingExtraCalories = null,
     baseCaloriesOverride = null,
     proteinPerKg = DEFAULT_PROTEIN_G_PER_KG,
   }) {
@@ -207,7 +212,11 @@ export class NutritionCalculator {
       proteinPerKg,
     });
 
-    const dailyMacros = this.adjustMacrosForTrainingDay(baseMacros, trainingDay);
+    const dailyMacros = this.adjustMacrosForTrainingDay(
+      baseMacros,
+      trainingDay,
+      trainingExtraCalories
+    );
     const meals = this.distributeMeals(dailyMacros);
 
     return new DailyPlan({
