@@ -56,8 +56,9 @@ const sheetContentEl = document.getElementById("sheet-content");
 const sheetCloseEl = document.getElementById("sheet-close");
 
 const state = {
+  view: "welcome", // "welcome" | "onboarding" | "main"
   tab: "today",
-  onboardingStep: 0,
+  onboardingStep: 1,
   onboardingError: "",
   onboardingDraft: {
     name: "",
@@ -390,6 +391,80 @@ function renderOnboardingPreviewSummary() {
   return { tempProfile, baseCalories, macros, bodyFatPct };
 }
 
+function renderWelcomeView(profile, latestCheckIn) {
+  tabBarEl.classList.add("hidden");
+  const hasSavedPlan = Boolean(profile && latestCheckIn);
+  const savedKcal = hasSavedPlan
+    ? Storage.getCustomBaseCalories() ?? latestCheckIn.calculatedDailyCalories
+    : null;
+
+  appEl.innerHTML = `
+    <section class="welcome-screen">
+      <div class="welcome-logo" aria-hidden="true">🥗</div>
+      <h1>MiDietista</h1>
+      <p class="welcome-tagline">Controla tu alimentación por bloques, sin pesar cada ingrediente ni complicarte.</p>
+
+      <div class="card welcome-features">
+        <div class="welcome-feature">
+          <div class="welcome-feature-icon" aria-hidden="true">🎯</div>
+          <div>
+            <strong>Plan a tu medida</strong>
+            <span>Calculamos tus calorías, proteínas, carbos y grasas según tu objetivo.</span>
+          </div>
+        </div>
+        <div class="welcome-feature">
+          <div class="welcome-feature-icon" aria-hidden="true">🍗</div>
+          <div>
+            <strong>Equivalencias reales</strong>
+            <span>Ejemplos claros de alimentos en cada una de tus 5 comidas.</span>
+          </div>
+        </div>
+        <div class="welcome-feature">
+          <div class="welcome-feature-icon" aria-hidden="true">📈</div>
+          <div>
+            <strong>Evolución cada 14 días</strong>
+            <span>Sigue tu peso y medidas para ajustar tu plan automáticamente.</span>
+          </div>
+        </div>
+      </div>
+
+      ${
+        hasSavedPlan
+          ? `
+        <button type="button" id="welcome-continue-btn" class="btn btn-primary full-width" style="margin-bottom: 10px;">
+          Continuar con mi plan
+        </button>
+        <button type="button" id="welcome-start-btn" class="btn btn-secondary full-width">
+          Nuevo estudio de dieta
+        </button>
+        <p class="welcome-note">
+          Plan guardado: ${escapeHtml(profile.name || "Usuario")} · ${savedKcal} kcal/día
+        </p>
+      `
+          : `
+        <button type="button" id="welcome-start-btn" class="btn btn-primary full-width">
+          Nuevo estudio de dieta
+        </button>
+        <p class="welcome-note">Tus datos se guardan solo en tu dispositivo · Menos de 1 minuto</p>
+      `
+      }
+    </section>
+  `;
+
+  document.getElementById("welcome-continue-btn")?.addEventListener("click", () => {
+    state.view = "main";
+    state.tab = "today";
+    render();
+  });
+
+  document.getElementById("welcome-start-btn").addEventListener("click", () => {
+    state.onboardingError = "";
+    state.onboardingStep = 1;
+    state.view = "onboarding";
+    render();
+  });
+}
+
 function renderOnboarding() {
   tabBarEl.classList.add("hidden");
   const step = state.onboardingStep;
@@ -522,8 +597,9 @@ function renderOnboarding() {
     <div class="screen-header">
       <div>
         <h1>MiDietista</h1>
-        <p class="screen-subtitle">Configuración inicial</p>
+        <p class="screen-subtitle">Nuevo estudio de dieta</p>
       </div>
+      <button type="button" id="ob-home-btn" class="btn btn-ghost">← Inicio</button>
     </div>
     <div class="steps-indicator">${dots}</div>
     <form id="onboarding-form" class="card">
@@ -566,6 +642,13 @@ function saveOnboardingStepInputs() {
 function attachOnboardingListeners() {
   const form = document.getElementById("onboarding-form");
   const prevBtn = document.getElementById("ob-prev");
+
+  document.getElementById("ob-home-btn")?.addEventListener("click", () => {
+    saveOnboardingStepInputs();
+    state.onboardingError = "";
+    state.view = "welcome";
+    render();
+  });
 
   document.querySelectorAll(".day-chip").forEach((chip) => {
     chip.addEventListener("click", () => {
@@ -647,6 +730,7 @@ function attachOnboardingListeners() {
       baseCaloriesOverride: baseCalories,
     });
     Storage.saveDailyPlan(plan);
+    state.view = "main";
     state.tab = "today";
     render();
   });
@@ -996,7 +1080,8 @@ function attachMainListeners(profile, latestCheckIn, plan) {
     document.getElementById("confirm-reset-btn")?.addEventListener("click", () => {
       Storage.clearAll();
       state.confirmingReset = false;
-      state.onboardingStep = 0;
+      state.view = "welcome";
+      state.onboardingStep = 1;
       state.showCheckInForm = false;
       state.chatMessages = [DEFAULT_WELCOME_MESSAGE];
       render();
@@ -1118,8 +1203,19 @@ function render() {
   const profile = Storage.getProfile();
   const latestCheckIn = Storage.getLatestCheckIn();
 
-  if (!profile || !latestCheckIn) {
+  if (state.view === "welcome") {
+    renderWelcomeView(profile, latestCheckIn);
+    return;
+  }
+
+  if (state.view === "onboarding") {
     renderOnboarding();
+    return;
+  }
+
+  if (!profile || !latestCheckIn) {
+    state.view = "welcome";
+    renderWelcomeView(null, null);
     return;
   }
 
