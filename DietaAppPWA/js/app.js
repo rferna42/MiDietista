@@ -398,6 +398,28 @@ function renderWelcomeView(profile, latestCheckIn) {
     ? Storage.getCustomBaseCalories() ?? latestCheckIn.calculatedDailyCalories
     : null;
 
+  if (hasSavedPlan) {
+    const greetingName = profile.name ? `, ${escapeHtml(profile.name)}` : "";
+    appEl.innerHTML = `
+      <section class="welcome-screen">
+        <div class="welcome-logo" aria-hidden="true">🥗</div>
+        <h1>¡Hola${greetingName}!</h1>
+        <p class="welcome-tagline">Tu plan de <strong>${savedKcal} kcal/día</strong> está listo para hoy.</p>
+        <button type="button" id="welcome-continue-btn" class="btn btn-primary full-width">
+          Continuar
+        </button>
+        <p class="welcome-note">¿Quieres empezar de cero? Puedes reiniciar tus datos en Evolución.</p>
+      </section>
+    `;
+
+    document.getElementById("welcome-continue-btn").addEventListener("click", () => {
+      state.view = "main";
+      state.tab = "today";
+      render();
+    });
+    return;
+  }
+
   appEl.innerHTML = `
     <section class="welcome-screen">
       <div class="welcome-logo" aria-hidden="true">🥗</div>
@@ -428,34 +450,12 @@ function renderWelcomeView(profile, latestCheckIn) {
         </div>
       </div>
 
-      ${
-        hasSavedPlan
-          ? `
-        <button type="button" id="welcome-continue-btn" class="btn btn-primary full-width" style="margin-bottom: 10px;">
-          Continuar con mi plan
-        </button>
-        <button type="button" id="welcome-start-btn" class="btn btn-secondary full-width">
-          Nuevo estudio de dieta
-        </button>
-        <p class="welcome-note">
-          Plan guardado: ${escapeHtml(profile.name || "Usuario")} · ${savedKcal} kcal/día
-        </p>
-      `
-          : `
-        <button type="button" id="welcome-start-btn" class="btn btn-primary full-width">
-          Nuevo estudio de dieta
-        </button>
-        <p class="welcome-note">Tus datos se guardan solo en tu dispositivo · Menos de 1 minuto</p>
-      `
-      }
+      <button type="button" id="welcome-start-btn" class="btn btn-primary full-width">
+        Nuevo estudio de dieta
+      </button>
+      <p class="welcome-note">Tus datos se guardan solo en tu dispositivo · Menos de 1 minuto</p>
     </section>
   `;
-
-  document.getElementById("welcome-continue-btn")?.addEventListener("click", () => {
-    state.view = "main";
-    state.tab = "today";
-    render();
-  });
 
   document.getElementById("welcome-start-btn").addEventListener("click", () => {
     state.onboardingError = "";
