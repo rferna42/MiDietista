@@ -1,8 +1,11 @@
-const CACHE_NAME = "midietista-pwa-v9";
+const CACHE_NAME = "midietista-pwa-v10";
 const ASSETS = [
   "./",
   "./index.html",
   "./manifest.json",
+  "./icons/apple-touch-icon.png",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
   "./css/styles.css",
   "./js/models.js",
   "./js/nutritionCalculator.js",

@@ -578,7 +578,7 @@ function renderWelcomeView(profile, latestCheckIn) {
     const greetingName = profile.name ? `, ${escapeHtml(profile.name)}` : "";
     appEl.innerHTML = `
       <section class="welcome-screen">
-        <div class="welcome-logo" aria-hidden="true">🥗</div>
+        <div class="welcome-logo"><img src="./icons/icon-192.png" alt="MiDietista"></div>
         <h1>¡Hola${greetingName}!</h1>
         <p class="welcome-tagline">Tu plan de <strong>${savedKcal} kcal/día</strong> está listo para hoy.</p>
         <button type="button" id="welcome-continue-btn" class="btn btn-primary full-width">
@@ -598,7 +598,7 @@ function renderWelcomeView(profile, latestCheckIn) {
 
   appEl.innerHTML = `
     <section class="welcome-screen">
-      <div class="welcome-logo" aria-hidden="true">🥗</div>
+      <div class="welcome-logo"><img src="./icons/icon-192.png" alt="MiDietista"></div>
       <h1>MiDietista</h1>
       <p class="welcome-tagline">Controla tu alimentación por bloques, sin pesar cada ingrediente ni complicarte.</p>
 
