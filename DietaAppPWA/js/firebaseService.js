@@ -1,25 +1,38 @@
 /**
- * Servicio Firebase desacoplado (lazy-loaded desde CDN oficial solo si el usuario
- * configura sus credenciales web de Firebase en Ajustes).
- * Mantiene la PWA 100% local-first y sin dependencias de build.
+ * Servicio Firebase para MiDietista PWA (patrón equivalente a MiCartera):
+ * - Auth con Email y Contraseña (registro, inicio de sesión, recuperación y cierre)
+ * - Sincronización en tiempo real con Firestore (users/{uid}/appData/midietista)
+ * - Lazy-load desde CDN oficial sin dependencias de build
  */
 
 const FIREBASE_VERSION = "11.0.2";
+
+export const DEFAULT_FIREBASE_CONFIG = {
+  apiKey: "AIzaSyA3t7NTxGD70p7cWoCoythgjmfaGQjKAbw",
+  authDomain: "midietista-e5740.firebaseapp.com",
+  projectId: "midietista-e5740",
+  storageBucket: "midietista-e5740.firebasestorage.app",
+  messagingSenderId: "268099510175",
+  appId: "1:268099510175:web:5b73bdc4caabf24882a7aa",
+  measurementId: "G-E3002V4F6S",
+};
 
 export class FirebaseService {
   static app = null;
   static auth = null;
   static db = null;
   static modules = null;
+  static activeConfigKey = "";
+  static unsubscribeSnapshot = null;
 
   static parseConfig(configJSON) {
     const raw = String(configJSON || "").trim();
-    if (!raw) return null;
+    if (!raw) return DEFAULT_FIREBASE_CONFIG;
     try {
       const cfg = JSON.parse(raw);
-      return cfg && cfg.apiKey && cfg.projectId ? cfg : null;
+      return cfg && cfg.apiKey && cfg.projectId ? cfg : DEFAULT_FIREBASE_CONFIG;
     } catch {
-      return null;
+      return DEFAULT_FIREBASE_CONFIG;
     }
   }
 
@@ -32,7 +45,9 @@ export class FirebaseService {
     if (!config) {
       throw new Error("Configuración de Firebase no válida o vacía.");
     }
-    if (this.app && this.auth && this.db) {
+
+    const configKey = `${config.projectId}:${config.appId || config.apiKey}`;
+    if (this.app && this.auth && this.db && this.activeConfigKey === configKey) {
       return { app: this.app, auth: this.auth, db: this.db, modules: this.modules };
     }
 
@@ -46,34 +61,100 @@ export class FirebaseService {
     this.app = appMod.getApps().length ? appMod.getApp() : appMod.initializeApp(config);
     this.auth = authMod.getAuth(this.app);
     this.db = dbMod.getFirestore(this.app);
+    this.activeConfigKey = configKey;
 
     return { app: this.app, auth: this.auth, db: this.db, modules: this.modules };
   }
 
-  static async ensureSignedIn(settings) {
+  static getCurrentUser() {
+    return this.auth ? this.auth.currentUser : null;
+  }
+
+  static stateDocRef(uid) {
+    const { doc } = this.modules.dbMod;
+    return doc(this.db, "users", uid, "appData", "midietista");
+  }
+
+  static async onAuthChange(settings, cb) {
     const { auth, modules } = await this.init(settings);
-    if (auth.currentUser) return auth.currentUser;
-    const cred = await modules.authMod.signInAnonymously(auth);
+    return modules.authMod.onAuthStateChanged(auth, cb);
+  }
+
+  static async signIn(settings, email, password) {
+    const { auth, modules } = await this.init(settings);
+    const cred = await modules.authMod.signInWithEmailAndPassword(auth, email, password);
     return cred.user;
   }
 
-  static async pushSnapshot({ settings, profile, checkIns, latestPlan, customBaseCalories }) {
-    const user = await this.ensureSignedIn(settings);
-    const { db, modules } = await this.init(settings);
-    const { doc, setDoc } = modules.dbMod;
+  static async signUp(settings, email, password) {
+    const { auth, modules } = await this.init(settings);
+    const cred = await modules.authMod.createUserWithEmailAndPassword(auth, email, password);
+    return cred.user;
+  }
 
-    await setDoc(
-      doc(db, "users", user.uid),
-      {
-        profile: profile ? profile.toJSON() : null,
-        checkIns: checkIns.map((c) => c.toJSON()),
-        latestPlan: latestPlan ? latestPlan.toJSON() : null,
-        customBaseCalories: customBaseCalories ?? null,
-        updatedAt: new Date().toISOString(),
+  static async resetPassword(settings, email) {
+    const { auth, modules } = await this.init(settings);
+    await modules.authMod.sendPasswordResetEmail(auth, email);
+  }
+
+  static async signOut() {
+    this.unsubscribe();
+    if (this.auth && this.modules) {
+      await this.modules.authMod.signOut(this.auth);
+    }
+  }
+
+  static unsubscribe() {
+    if (this.unsubscribeSnapshot) {
+      this.unsubscribeSnapshot();
+      this.unsubscribeSnapshot = null;
+    }
+  }
+
+  static async loadState(settings, uid) {
+    if (!uid) return null;
+    const { modules } = await this.init(settings);
+    const snap = await modules.dbMod.getDoc(this.stateDocRef(uid));
+    return snap.exists() ? snap.data() : null;
+  }
+
+  static async saveState(settings, uid, snapshot) {
+    if (!uid) return null;
+    const { modules } = await this.init(settings);
+    const payload = JSON.parse(JSON.stringify(snapshot));
+    payload.updatedAt = new Date().toISOString();
+    await modules.dbMod.setDoc(this.stateDocRef(uid), payload, { merge: false });
+    return { uid, syncedAt: payload.updatedAt };
+  }
+
+  static async subscribeState(settings, uid, onRemoteState) {
+    this.unsubscribe();
+    if (!uid) return () => {};
+    const { modules } = await this.init(settings);
+    this.unsubscribeSnapshot = modules.dbMod.onSnapshot(
+      this.stateDocRef(uid),
+      (snap) => {
+        if (!snap.exists()) return;
+        if (snap.metadata && snap.metadata.hasPendingWrites) return;
+        onRemoteState(snap.data());
       },
-      { merge: true }
+      (err) => {
+        console.warn("Firestore snapshot error:", err);
+      }
     );
+    return this.unsubscribeSnapshot;
+  }
 
-    return { uid: user.uid, syncedAt: new Date().toISOString() };
+  /**
+   * Compatibilidad con el botón manual de sincronización.
+   */
+  static async pushSnapshot({ settings, uid, snapshot }) {
+    let targetUid = uid || this.getCurrentUser()?.uid;
+    if (!targetUid) {
+      const { auth, modules } = await this.init(settings);
+      const cred = await modules.authMod.signInAnonymously(auth);
+      targetUid = cred.user.uid;
+    }
+    return this.saveState(settings, targetUid, snapshot);
   }
 }

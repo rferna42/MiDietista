@@ -88,7 +88,30 @@ const state = {
     const saved = Storage.getChatHistory();
     return saved.length ? saved : [DEFAULT_WELCOME_MESSAGE];
   })(),
+  cloudUser: null,
+  cloudSyncStatus: "local", // "local" | "syncing" | "synced" | "error"
 };
+
+let cloudSyncTimer = null;
+
+function scheduleCloudSync() {
+  if (!state.cloudUser) return;
+  clearTimeout(cloudSyncTimer);
+  state.cloudSyncStatus = "syncing";
+  cloudSyncTimer = setTimeout(async () => {
+    try {
+      await FirebaseService.saveState(
+        Storage.getSettings(),
+        state.cloudUser.uid,
+        Storage.exportSnapshot()
+      );
+      state.cloudSyncStatus = "synced";
+    } catch (err) {
+      console.warn("Cloud sync error:", err);
+      state.cloudSyncStatus = "error";
+    }
+  }, 600);
+}
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -461,16 +484,143 @@ function openMealSuggestionSheet(meal, profile, plan, forceRegenerate = false) {
     });
 }
 
+function formatFirebaseAuthError(err) {
+  const code = err?.code || "";
+  if (code.includes("invalid-credential") || code.includes("wrong-password")) {
+    return "Correo o contraseña incorrectos.";
+  }
+  if (code.includes("email-already-in-use")) {
+    return "Ese correo ya está registrado. Prueba a iniciar sesión.";
+  }
+  if (code.includes("weak-password")) {
+    return "La contraseña debe tener al menos 6 caracteres.";
+  }
+  if (code.includes("invalid-email")) {
+    return "El correo no parece válido.";
+  }
+  return err?.message || "No se pudo completar la operación.";
+}
+
+function openAuthSheet(mode = "login") {
+  let activeMode = mode;
+
+  const draw = () => {
+    const isLogin = activeMode === "login";
+    openSheet(`
+      <h2 style="margin: 0 0 4px;">${isLogin ? "Iniciar sesión" : "Crear cuenta"}</h2>
+      <p class="screen-subtitle" style="margin-bottom: 12px;">
+        Sincroniza tu dieta, alimentos y evolución en la nube con Firebase.
+      </p>
+      <form id="auth-form">
+        <div class="field">
+          <label for="auth-email">Correo electrónico</label>
+          <input id="auth-email" type="email" autocomplete="email" placeholder="tu@correo.com" required>
+        </div>
+        <div class="field">
+          <label for="auth-password">Contraseña</label>
+          <input id="auth-password" type="password" autocomplete="${isLogin ? "current-password" : "new-password"}" placeholder="Mínimo 6 caracteres" minlength="6" required>
+        </div>
+        <p id="auth-feedback" class="screen-subtitle" style="margin-bottom: 10px;"></p>
+        <button type="submit" id="auth-submit-btn" class="btn btn-primary full-width" style="margin-bottom: 8px;">
+          ${isLogin ? "Entrar" : "Registrarme"}
+        </button>
+        ${
+          isLogin
+            ? `<button type="button" id="auth-reset-btn" class="btn btn-ghost full-width" style="margin-bottom: 6px;">¿Olvidaste tu contraseña?</button>`
+            : ""
+        }
+        <button type="button" id="auth-switch-btn" class="btn btn-secondary full-width" style="margin-bottom: 8px;">
+          ${isLogin ? "No tengo cuenta · Crear cuenta" : "Ya tengo cuenta · Iniciar sesión"}
+        </button>
+      </form>
+    `);
+
+    document.getElementById("auth-switch-btn").addEventListener("click", () => {
+      activeMode = isLogin ? "signup" : "login";
+      draw();
+    });
+
+    document.getElementById("auth-reset-btn")?.addEventListener("click", async () => {
+      const email = document.getElementById("auth-email").value.trim();
+      const feedback = document.getElementById("auth-feedback");
+      if (!email) {
+        feedback.textContent = "Escribe tu correo arriba para enviarte el enlace.";
+        return;
+      }
+      try {
+        await FirebaseService.resetPassword(Storage.getSettings(), email);
+        feedback.textContent = "Te hemos enviado un correo para restablecer la contraseña.";
+      } catch (err) {
+        feedback.textContent = formatFirebaseAuthError(err);
+      }
+    });
+
+    document.getElementById("auth-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("auth-email").value.trim();
+      const password = document.getElementById("auth-password").value;
+      const feedback = document.getElementById("auth-feedback");
+      const btn = document.getElementById("auth-submit-btn");
+      btn.disabled = true;
+      feedback.textContent = isLogin ? "Iniciando sesión…" : "Creando cuenta…";
+      try {
+        const settings = Storage.getSettings();
+        if (isLogin) {
+          await FirebaseService.signIn(settings, email, password);
+        } else {
+          const user = await FirebaseService.signUp(settings, email, password);
+          // Upload existing local data immediately to the new account
+          const snap = Storage.exportSnapshot();
+          if (snap.profile || snap.foodLibrary.length) {
+            await FirebaseService.saveState(settings, user.uid, snap);
+          }
+        }
+        closeSheet();
+      } catch (err) {
+        feedback.textContent = formatFirebaseAuthError(err);
+        btn.disabled = false;
+      }
+    });
+  };
+
+  draw();
+}
+
 function openSettingsSheet() {
   const settings = Storage.getSettings();
   const hasGemini = GeminiService.isConfigured(settings);
-  const hasFirebase = FirebaseService.isConfigured(settings);
+  const user = state.cloudUser;
 
   openSheet(`
     <h2 style="margin: 0 0 6px;">Ajustes</h2>
     <p class="screen-subtitle" style="margin-bottom:12px;">
-      Las claves se guardan solo en este dispositivo (<code>localStorage</code>).
+      Cuenta en la nube y configuración de Gemini.
     </p>
+
+    <div style="margin-bottom:14px;">
+      <h3 class="sheet-section-title">
+        Cuenta (Firebase)
+        ${user ? '<span class="badge">Conectada</span>' : '<span class="badge badge-muted">Sin sesión</span>'}
+      </h3>
+      ${
+        user
+          ? `
+        <p class="screen-subtitle" style="margin:0 0 8px;">
+          ${escapeHtml(user.email || "Usuario")} · ${state.cloudSyncStatus === "syncing" ? "Sincronizando…" : state.cloudSyncStatus === "error" ? "Error de sync" : "Sincronizado"}
+        </p>
+        <div style="display:flex;gap:8px;margin-bottom:8px;">
+          <button type="button" id="firebase-sync-btn" class="btn btn-secondary" style="flex:1;">Sincronizar</button>
+          <button type="button" id="firebase-logout-btn" class="btn btn-danger-ghost" style="border:1px solid var(--border);border-radius:12px;">Cerrar sesión</button>
+        </div>
+      `
+          : `
+        <button type="button" id="open-auth-btn" class="btn btn-primary full-width" style="margin-bottom:6px;">
+          Iniciar sesión o crear cuenta
+        </button>
+      `
+      }
+    </div>
+
     <form id="settings-form">
       <h3 class="sheet-section-title">Gemini API ${hasGemini ? '<span class="badge">Activo</span>' : '<span class="badge badge-muted">Sin configurar</span>'}</h3>
       <div class="field">
@@ -489,16 +639,26 @@ function openSettingsSheet() {
         <input id="set-gemini-key" type="password" value="${escapeHtml(settings.geminiApiKey)}" placeholder="AIza...">
       </div>
 
-      <h3 class="sheet-section-title" style="margin-top:14px;">Firebase (opcional) ${hasFirebase ? '<span class="badge">Configurado</span>' : '<span class="badge badge-muted">Local-only</span>'}</h3>
-      <div class="field">
-        <label for="set-firebase-json">Configuración Web JSON</label>
-        <textarea id="set-firebase-json" rows="3" placeholder='{"apiKey":"...","authDomain":"...","projectId":"..."}'>${escapeHtml(settings.firebaseConfigJSON)}</textarea>
-      </div>
+      <details style="margin: 10px 0;">
+        <summary style="cursor:pointer;font-size:0.84rem;color:var(--muted);font-weight:600;">Configuración Firebase avanzada</summary>
+        <div class="field" style="margin-top:8px;">
+          <label for="set-firebase-json">Sobrescribir firebaseConfig JSON (opcional)</label>
+          <textarea id="set-firebase-json" rows="3" placeholder="Por defecto: midietista-e5740">${escapeHtml(settings.firebaseConfigJSON)}</textarea>
+        </div>
+      </details>
+
       <div id="settings-feedback" class="screen-subtitle" style="margin-bottom:10px;"></div>
       <button type="submit" class="btn btn-primary full-width" style="margin-bottom:8px;">Guardar ajustes</button>
-      ${hasFirebase ? `<button type="button" id="firebase-sync-btn" class="btn btn-secondary full-width" style="margin-bottom:8px;">Sincronizar ahora con Firestore</button>` : ""}
     </form>
   `);
+
+  document.getElementById("open-auth-btn")?.addEventListener("click", () => openAuthSheet("login"));
+
+  document.getElementById("firebase-logout-btn")?.addEventListener("click", async () => {
+    await FirebaseService.signOut();
+    closeSheet();
+    render();
+  });
 
   document.getElementById("settings-form").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -517,15 +677,15 @@ function openSettingsSheet() {
     const feedback = document.getElementById("settings-feedback");
     feedback.textContent = "Sincronizando con Firestore…";
     try {
-      const result = await FirebaseService.pushSnapshot({
-        settings: Storage.getSettings(),
-        profile: Storage.getProfile(),
-        checkIns: Storage.getCheckIns(),
-        latestPlan: Storage.getDailyPlan(new Date()),
-        customBaseCalories: Storage.getCustomBaseCalories(),
-      });
-      feedback.textContent = `Sincronizado (UID: ${result.uid.slice(0, 8)}…).`;
+      await FirebaseService.saveState(
+        Storage.getSettings(),
+        state.cloudUser.uid,
+        Storage.exportSnapshot()
+      );
+      state.cloudSyncStatus = "synced";
+      feedback.textContent = "Datos sincronizados con Firestore.";
     } catch (err) {
+      state.cloudSyncStatus = "error";
       feedback.textContent = `Error: ${err.message}`;
     }
   });
@@ -629,9 +789,16 @@ function renderWelcomeView(profile, latestCheckIn) {
       <button type="button" id="welcome-start-btn" class="btn btn-primary full-width">
         Nuevo estudio de dieta
       </button>
+      <button type="button" id="welcome-login-btn" class="btn btn-ghost full-width" style="margin-top: 8px;">
+        ¿Ya tienes cuenta? Iniciar sesión
+      </button>
       <p class="welcome-note">Tus datos se guardan solo en tu dispositivo · Menos de 1 minuto</p>
     </section>
   `;
+
+  document.getElementById("welcome-login-btn")?.addEventListener("click", () => {
+    openAuthSheet("login");
+  });
 
   document.getElementById("welcome-start-btn").addEventListener("click", () => {
     state.onboardingError = "";
@@ -1781,4 +1948,71 @@ sheetBackdropEl.addEventListener("click", (e) => {
   if (e.target === sheetBackdropEl) closeSheet();
 });
 
+// Initialize Firebase Auth & real-time Firestore sync (no-op if offline/unconfigured)
+function initCloudSync() {
+  const settings = Storage.getSettings();
+  if (!FirebaseService.isConfigured(settings)) return;
+
+  FirebaseService.onAuthChange(settings, async (user) => {
+    state.cloudUser = user || null;
+    if (!user) {
+      FirebaseService.unsubscribe();
+      state.cloudSyncStatus = "local";
+      render();
+      return;
+    }
+
+    try {
+      state.cloudSyncStatus = "syncing";
+      const remote = await FirebaseService.loadState(settings, user.uid);
+      const local = Storage.exportSnapshot();
+
+      if (remote && remote.profile) {
+        Storage.importSnapshot(remote);
+        const savedChat = Storage.getChatHistory();
+        if (savedChat.length) state.chatMessages = savedChat;
+      } else if (local.profile || local.foodLibrary.length) {
+        await FirebaseService.saveState(settings, user.uid, local);
+      }
+
+      state.cloudSyncStatus = "synced";
+      render();
+
+      FirebaseService.subscribeState(settings, user.uid, (remoteData) => {
+        if (!remoteData) return;
+        Storage.importSnapshot(remoteData);
+        const savedChat = Storage.getChatHistory();
+        if (savedChat.length) state.chatMessages = savedChat;
+        state.cloudSyncStatus = "synced";
+        render();
+      });
+    } catch (err) {
+      console.warn("Firebase initial sync error:", err);
+      state.cloudSyncStatus = "error";
+    }
+  }).catch((err) => {
+    console.warn("Firebase auth init error:", err);
+  });
+}
+
+// Wrap Storage write methods so any local data change auto-syncs to Firestore when signed in
+[
+  "saveProfile",
+  "addCheckIn",
+  "saveDailyPlan",
+  "saveFoodToLibrary",
+  "updateFoodInLibrary",
+  "deleteFoodFromLibrary",
+  "saveCustomBaseCalories",
+  "saveChatHistory",
+].forEach((methodName) => {
+  const orig = Storage[methodName].bind(Storage);
+  Storage[methodName] = (...args) => {
+    const res = orig(...args);
+    scheduleCloudSync();
+    return res;
+  };
+});
+
 render();
+initCloudSync();

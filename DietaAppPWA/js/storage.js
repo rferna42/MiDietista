@@ -163,6 +163,35 @@ export const Storage = {
     writeJSON(KEYS.CHAT_HISTORY, messages.slice(-40));
   },
 
+  exportSnapshot() {
+    return {
+      profile: readJSON(KEYS.PROFILE, null),
+      checkIns: readJSON(KEYS.CHECK_INS, []),
+      dailyPlans: readJSON(KEYS.DAILY_PLANS, {}),
+      customBaseCalories: readJSON(KEYS.CUSTOM_BASE_CALORIES, null),
+      foodLibrary: readJSON(KEYS.FOOD_LIBRARY, []),
+      chatHistory: readJSON(KEYS.CHAT_HISTORY, []),
+    };
+  },
+
+  importSnapshot(data) {
+    if (!data || typeof data !== "object") return;
+    if (data.profile) writeJSON(KEYS.PROFILE, data.profile);
+    if (Array.isArray(data.checkIns)) writeJSON(KEYS.CHECK_INS, data.checkIns);
+    if (data.dailyPlans && typeof data.dailyPlans === "object") {
+      writeJSON(KEYS.DAILY_PLANS, data.dailyPlans);
+    }
+    if (typeof data.customBaseCalories === "number") {
+      writeJSON(KEYS.CUSTOM_BASE_CALORIES, data.customBaseCalories);
+    }
+    if (Array.isArray(data.foodLibrary)) {
+      writeJSON(KEYS.FOOD_LIBRARY, data.foodLibrary);
+    }
+    if (Array.isArray(data.chatHistory)) {
+      writeJSON(KEYS.CHAT_HISTORY, data.chatHistory);
+    }
+  },
+
   clearAll() {
     Object.values(KEYS).forEach((key) => localStorage.removeItem(key));
   },
