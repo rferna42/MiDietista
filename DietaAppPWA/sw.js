@@ -1,4 +1,4 @@
-const CACHE_NAME = "midietista-pwa-v1";
+const CACHE_NAME = "midietista-pwa-v2";
 const ASSETS = [
   "./",
   "./index.html",
@@ -6,6 +6,7 @@ const ASSETS = [
   "./css/styles.css",
   "./js/models.js",
   "./js/nutritionCalculator.js",
+  "./js/macroEquivalents.js",
   "./js/storage.js",
   "./js/workouts.js",
   "./js/geminiService.js",

@@ -11,6 +11,7 @@ import { GeminiService } from "./geminiService.js";
 import { FirebaseService } from "./firebaseService.js";
 import { Storage } from "./storage.js";
 import { getWorkoutForDate } from "./workouts.js";
+import { getMealMacroEquivalents } from "./macroEquivalents.js";
 
 const MEAL_LABELS = Object.freeze({
   [MealType.BREAKFAST]: "Desayuno",
@@ -660,17 +661,36 @@ function renderTodayTab(profile, plan) {
   const workout = getWorkoutForDate(plan.date);
 
   const mealCards = plan.meals
-    .map(
-      (meal) => `
+    .map((meal) => {
+      const eq = getMealMacroEquivalents(meal, profile.allergiesAndRestrictions);
+      return `
       <article class="card meal-card ${meal.isCompleted ? "completed" : ""}">
         <div class="card-title-row">
           <h3>${MEAL_LABELS[meal.type]}</h3>
           ${meal.targetVeggiesG > 0 ? `<span class="badge">~${meal.targetVeggiesG}g verdura</span>` : ""}
         </div>
-        <div class="meal-macros">
-          P: <strong>${meal.targetProteinG}g</strong> |
-          C: <strong>${meal.targetCarbsG}g</strong> |
-          G: <strong>${meal.targetFatsG}g</strong>
+        <div class="meal-macro-list">
+          <div class="meal-macro-row">
+            <div class="meal-macro-head">
+              <span>Proteínas</span>
+              <strong>${meal.targetProteinG} g</strong>
+            </div>
+            ${eq.protein ? `<div class="meal-macro-hint">${escapeHtml(eq.protein)}</div>` : ""}
+          </div>
+          <div class="meal-macro-row">
+            <div class="meal-macro-head">
+              <span>Carbos</span>
+              <strong>${meal.targetCarbsG} g</strong>
+            </div>
+            ${eq.carbs ? `<div class="meal-macro-hint">${escapeHtml(eq.carbs)}</div>` : ""}
+          </div>
+          <div class="meal-macro-row">
+            <div class="meal-macro-head">
+              <span>Grasas</span>
+              <strong>${meal.targetFatsG} g</strong>
+            </div>
+            ${eq.fats ? `<div class="meal-macro-hint">${escapeHtml(eq.fats)}</div>` : ""}
+          </div>
         </div>
         <div class="meal-actions">
           <label class="check-label">
@@ -682,8 +702,8 @@ function renderTodayTab(profile, plan) {
           </button>
         </div>
       </article>
-    `
-    )
+    `;
+    })
     .join("");
 
   return `
@@ -707,14 +727,14 @@ function renderTodayTab(profile, plan) {
         <div class="progress-fill" style="width: ${progressPct}%"></div>
       </div>
       <div class="macro-pills">
-        <div class="macro-pill"><strong>${plan.targetProteinG}g</strong><span>Proteína</span></div>
-        <div class="macro-pill"><strong>${plan.targetCarbsG}g</strong><span>Hidratos</span></div>
-        <div class="macro-pill"><strong>${plan.targetFatsG}g</strong><span>Grasas</span></div>
+        <div class="macro-pill"><strong>${plan.targetProteinG} g</strong><span>Proteínas</span></div>
+        <div class="macro-pill"><strong>${plan.targetCarbsG} g</strong><span>Carbos</span></div>
+        <div class="macro-pill"><strong>${plan.targetFatsG} g</strong><span>Grasas</span></div>
       </div>
       <div class="toggle-row">
         <div>
           <span class="toggle-label">¿Hoy entrenas?</span>
-          <span class="toggle-hint">${plan.isTrainingDay ? "Día activo (+250 kcal en hidratos)" : "Día de descanso (kcal base)"}</span>
+          <span class="toggle-hint">${plan.isTrainingDay ? "Día activo (+250 kcal en carbos)" : "Día de descanso (kcal base)"}</span>
         </div>
         <label class="switch" aria-label="¿Hoy entrenas?">
           <input id="training-toggle" type="checkbox" ${plan.isTrainingDay ? "checked" : ""}>
