@@ -1000,37 +1000,44 @@ function renderTodayTab(profile, plan, dateKey) {
       `
         : "";
 
+      const pPct = meal.targetProteinG > 0 ? Math.min(100, Math.round((logged.proteinG / meal.targetProteinG) * 100)) : 0;
+      const cPct = meal.targetCarbsG > 0 ? Math.min(100, Math.round((logged.carbsG / meal.targetCarbsG) * 100)) : 0;
+      const fPct = meal.targetFatsG > 0 ? Math.min(100, Math.round((logged.fatsG / meal.targetFatsG) * 100)) : 0;
+
       return `
       <article class="card meal-card ${meal.isCompleted ? "completed" : ""}">
         <div class="card-title-row">
           <h3>${MEAL_LABELS[meal.type]}</h3>
           <div class="meal-header-badges">
-            <span class="badge ${isOver ? "badge-danger" : hasLogged ? "" : "badge-muted"}">
+            <span class="badge ${isOver ? "badge-danger" : "badge-warm"}">
               ${hasLogged ? `${logged.calories} / ${mealTargetKcal} kcal` : `~${mealTargetKcal} kcal`}
             </span>
             ${meal.targetVeggiesG > 0 ? `<span class="badge">~${meal.targetVeggiesG}g verdura</span>` : ""}
           </div>
         </div>
         <div class="meal-macro-list">
-          <div class="meal-macro-row">
+          <div class="meal-macro-row macro-protein">
             <div class="meal-macro-head">
               <span>Proteínas</span>
               <strong>${hasLogged ? `${formatMacroNum(logged.proteinG)} / ${meal.targetProteinG} g` : `${meal.targetProteinG} g`}</strong>
             </div>
+            ${hasLogged ? `<div class="mini-progress-track"><div class="mini-progress-fill fill-protein" style="width:${pPct}%"></div></div>` : ""}
             ${eq.protein ? `<div class="meal-macro-hint">${escapeHtml(eq.protein)}</div>` : ""}
           </div>
-          <div class="meal-macro-row">
+          <div class="meal-macro-row macro-carbs">
             <div class="meal-macro-head">
               <span>Carbos</span>
               <strong>${hasLogged ? `${formatMacroNum(logged.carbsG)} / ${meal.targetCarbsG} g` : `${meal.targetCarbsG} g`}</strong>
             </div>
+            ${hasLogged ? `<div class="mini-progress-track"><div class="mini-progress-fill fill-carbs" style="width:${cPct}%"></div></div>` : ""}
             ${eq.carbs ? `<div class="meal-macro-hint">${escapeHtml(eq.carbs)}</div>` : ""}
           </div>
-          <div class="meal-macro-row">
+          <div class="meal-macro-row macro-fats">
             <div class="meal-macro-head">
               <span>Grasas</span>
               <strong>${hasLogged ? `${formatMacroNum(logged.fatsG)} / ${meal.targetFatsG} g` : `${meal.targetFatsG} g`}</strong>
             </div>
+            ${hasLogged ? `<div class="mini-progress-track"><div class="mini-progress-fill fill-fats" style="width:${fPct}%"></div></div>` : ""}
             ${eq.fats ? `<div class="meal-macro-hint">${escapeHtml(eq.fats)}</div>` : ""}
           </div>
         </div>
@@ -1041,10 +1048,10 @@ function renderTodayTab(profile, plan, dateKey) {
             Realizada
           </label>
           <div class="meal-action-buttons">
-            <button type="button" class="btn btn-secondary" style="padding:6px 10px;font-size:0.84rem;" data-log-meal-id="${escapeHtml(meal.id)}">
+            <button type="button" class="btn btn-primary btn-sm" data-log-meal-id="${escapeHtml(meal.id)}">
               + Alimento
             </button>
-            <button type="button" class="btn btn-ghost" data-suggest-meal-id="${escapeHtml(meal.id)}">
+            <button type="button" class="btn btn-warm-outline btn-sm" data-suggest-meal-id="${escapeHtml(meal.id)}">
               ${meal.lastSuggestedRecipeJSON ? "Ver idea" : "Sugerir idea"}
             </button>
           </div>
@@ -1055,32 +1062,52 @@ function renderTodayTab(profile, plan, dateKey) {
     .join("");
 
   const showConsumedMacros = consumed.hasLoggedFoods || consumed.calories > 0;
+  const remainingKcal = plan.targetCalories - consumed.calories;
+  const remainingLabel =
+    remainingKcal > 0
+      ? `Restan ${remainingKcal} kcal`
+      : remainingKcal < 0
+        ? `+${Math.abs(remainingKcal)} kcal sobre objetivo`
+        : "¡Objetivo calórico completado!";
+  const dailyPPct = plan.targetProteinG > 0 ? Math.min(100, Math.round((consumed.proteinG / plan.targetProteinG) * 100)) : 0;
+  const dailyCPct = plan.targetCarbsG > 0 ? Math.min(100, Math.round((consumed.carbsG / plan.targetCarbsG) * 100)) : 0;
+  const dailyFPct = plan.targetFatsG > 0 ? Math.min(100, Math.round((consumed.fatsG / plan.targetFatsG) * 100)) : 0;
 
   return `
     ${headerHtml}
 
-    <section class="card">
-      <div class="kcal-hero">
-        <span class="value">${consumed.calories} kcal</span>
-        <span class="goal">de ${plan.targetCalories} kcal</span>
-      </div>
-      <div class="progress-track">
-        <div class="progress-fill" style="width: ${progressPct}%"></div>
-      </div>
-      <div class="macro-pills">
-        <div class="macro-pill">
-          <strong>${showConsumedMacros ? `${formatMacroNum(consumed.proteinG)}/${plan.targetProteinG}` : plan.targetProteinG} g</strong>
-          <span>Proteínas</span>
+    <section class="card hero-card">
+      <div class="hero-accent-strip" aria-hidden="true"></div>
+      <div class="hero-card-body">
+        <div class="kcal-hero">
+          <span class="value">${consumed.calories} <small>kcal</small></span>
+          <span class="goal">de ${plan.targetCalories} kcal</span>
         </div>
-        <div class="macro-pill">
-          <strong>${showConsumedMacros ? `${formatMacroNum(consumed.carbsG)}/${plan.targetCarbsG}` : plan.targetCarbsG} g</strong>
-          <span>Carbos</span>
+        <p class="kcal-remaining">${remainingLabel}</p>
+        <div class="progress-track">
+          <div class="progress-fill" style="width: ${progressPct}%"></div>
         </div>
-        <div class="macro-pill">
-          <strong>${showConsumedMacros ? `${formatMacroNum(consumed.fatsG)}/${plan.targetFatsG}` : plan.targetFatsG} g</strong>
-          <span>Grasas</span>
+        <div class="macro-pills">
+          <div class="macro-pill macro-protein">
+            <span>Proteínas</span>
+            <strong>${showConsumedMacros ? `${formatMacroNum(consumed.proteinG)}/${plan.targetProteinG}` : plan.targetProteinG} g</strong>
+            <div class="mini-progress-track"><div class="mini-progress-fill fill-protein" style="width:${dailyPPct}%"></div></div>
+          </div>
+          <div class="macro-pill macro-carbs">
+            <span>Carbos</span>
+            <strong>${showConsumedMacros ? `${formatMacroNum(consumed.carbsG)}/${plan.targetCarbsG}` : plan.targetCarbsG} g</strong>
+            <div class="mini-progress-track"><div class="mini-progress-fill fill-carbs" style="width:${dailyCPct}%"></div></div>
+          </div>
+          <div class="macro-pill macro-fats">
+            <span>Grasas</span>
+            <strong>${showConsumedMacros ? `${formatMacroNum(consumed.fatsG)}/${plan.targetFatsG}` : plan.targetFatsG} g</strong>
+            <div class="mini-progress-track"><div class="mini-progress-fill fill-fats" style="width:${dailyFPct}%"></div></div>
+          </div>
         </div>
       </div>
+    </section>
+
+    <section class="card toggle-card">
       <div class="toggle-row">
         <div>
           <span class="toggle-label">${isToday ? "¿Hoy entrenas?" : "¿Entrenaste este día?"}</span>
