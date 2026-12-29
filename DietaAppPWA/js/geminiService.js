@@ -52,7 +52,11 @@ const MEAL_RESPONSE_SCHEMA = {
 
 export class GeminiService {
   static getEndpoint(settings = {}) {
-    const model = settings.geminiModel || "gemini-2.5-flash";
+    const rawModel = settings.geminiModel || "gemini-3.5-flash-lite";
+    const model =
+      rawModel === "gemini-2.5-flash" || rawModel === "gemini-2.5-flash-lite"
+        ? "gemini-3.5-flash-lite"
+        : rawModel;
     if (settings.geminiProxyUrl && settings.geminiProxyUrl.trim()) {
       return {
         url: settings.geminiProxyUrl.trim(),

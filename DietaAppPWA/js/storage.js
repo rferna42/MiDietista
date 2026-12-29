@@ -83,12 +83,18 @@ export const Storage = {
   },
 
   getSettings() {
-    return readJSON(KEYS.SETTINGS, {
-      geminiApiKey: "",
-      geminiProxyUrl: "",
-      geminiModel: "gemini-2.5-flash",
-      firebaseConfigJSON: "",
-    });
+    const saved = readJSON(KEYS.SETTINGS, {});
+    const legacyModels = new Set(["gemini-2.5-flash", "gemini-2.5-flash-lite"]);
+    const model =
+      saved.geminiModel && !legacyModels.has(saved.geminiModel)
+        ? saved.geminiModel
+        : "gemini-3.5-flash-lite";
+    return {
+      geminiApiKey: saved.geminiApiKey || "",
+      geminiProxyUrl: saved.geminiProxyUrl || "",
+      geminiModel: model,
+      firebaseConfigJSON: saved.firebaseConfigJSON || "",
+    };
   },
 
   saveSettings(settings) {

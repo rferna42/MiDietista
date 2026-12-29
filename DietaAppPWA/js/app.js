@@ -300,8 +300,8 @@ function openSettingsSheet() {
       <div class="field">
         <label for="set-gemini-model">Modelo</label>
         <select id="set-gemini-model">
-          <option value="gemini-2.5-flash" ${settings.geminiModel === "gemini-2.5-flash" ? "selected" : ""}>gemini-2.5-flash</option>
-          <option value="gemini-2.5-flash-lite" ${settings.geminiModel === "gemini-2.5-flash-lite" ? "selected" : ""}>gemini-2.5-flash-lite</option>
+          <option value="gemini-3.5-flash-lite" ${settings.geminiModel === "gemini-3.5-flash-lite" ? "selected" : ""}>gemini-3.5-flash-lite (recomendado)</option>
+          <option value="gemini-3.8-flash" ${settings.geminiModel === "gemini-3.8-flash" ? "selected" : ""}>gemini-3.8-flash</option>
         </select>
       </div>
       <div class="field">
