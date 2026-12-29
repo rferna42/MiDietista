@@ -94,11 +94,72 @@ export class GeminiService {
     const allergies = profile.allergiesAndRestrictions.length
       ? profile.allergiesAndRestrictions.join(", ")
       : "ninguna";
-    const completedMeals = plan.meals
-      .filter((m) => m.isCompleted)
-      .map((m) => MEAL_LABELS[m.type] || m.type);
 
-    return `Eres el asistente nutricional de la app. Sé conciso, práctico y directo. Contexto actual del usuario: ${sexLabel}, ${age} años, ${latestCheckIn.weightKg}kg, objetivo: ${goalLabel}. Hoy es día de ${dayType}. Calorías objetivo de hoy: ${plan.targetCalories} kcal. Restricciones: ${allergies}. Comidas ya marcadas como completadas hoy: ${completedMeals.length ? completedMeals.join(", ") : "ninguna"}. Responde a su duda basándote en estos datos.`;
+    const workoutsText =
+      plan.loggedWorkouts && plan.loggedWorkouts.length > 0
+        ? plan.loggedWorkouts
+            .map((w) => `${w.name} (${w.durationMinutes} min, ~${w.caloriesBurned} kcal)`)
+            .join(", ")
+        : plan.isTrainingDay
+          ? "entrenamiento sin deporte específico (+250 kcal por defecto)"
+          : "ninguno";
+
+    const totalMacrosKcal =
+      plan.targetProteinG * 4 + plan.targetCarbsG * 4 + plan.targetFatsG * 9;
+
+    let consumedCalories = 0;
+    let consumedProteinG = 0;
+    let consumedCarbsG = 0;
+    let consumedFatsG = 0;
+
+    const mealLines = plan.meals.map((meal) => {
+      const label = MEAL_LABELS[meal.type] || meal.type;
+      const mealMacrosKcal =
+        meal.targetProteinG * 4 + meal.targetCarbsG * 4 + meal.targetFatsG * 9;
+      const mealTargetKcal =
+        totalMacrosKcal > 0
+          ? Math.round((mealMacrosKcal / totalMacrosKcal) * plan.targetCalories)
+          : Math.round(mealMacrosKcal);
+      const status = meal.isCompleted ? "Realizada" : "Pendiente";
+
+      if (meal.loggedFoods && meal.loggedFoods.length > 0) {
+        const totals = meal.getLoggedTotals();
+        consumedCalories += totals.calories;
+        consumedProteinG += totals.proteinG;
+        consumedCarbsG += totals.carbsG;
+        consumedFatsG += totals.fatsG;
+
+        const itemsText = meal.loggedFoods
+          .map(
+            (f) =>
+              `${f.name}${f.amount ? ` (${f.amount})` : ""}: ${f.calories} kcal (P ${f.proteinG}g, C ${f.carbsG}g, G ${f.fatsG}g)`
+          )
+          .join("; ");
+
+        return `- ${label} [${status}] (obj: ~${mealTargetKcal} kcal | P ${meal.targetProteinG}g, C ${meal.targetCarbsG}g, G ${meal.targetFatsG}g) → Registrado (${totals.calories} kcal | P ${totals.proteinG}g, C ${totals.carbsG}g, G ${totals.fatsG}g): ${itemsText}`;
+      }
+
+      if (meal.isCompleted && totalMacrosKcal > 0) {
+        consumedCalories += mealTargetKcal;
+        consumedProteinG += meal.targetProteinG;
+        consumedCarbsG += meal.targetCarbsG;
+        consumedFatsG += meal.targetFatsG;
+        return `- ${label} [Realizada sin detalle de alimentos] (estimado por objetivo: ~${mealTargetKcal} kcal | P ${meal.targetProteinG}g, C ${meal.targetCarbsG}g, G ${meal.targetFatsG}g)`;
+      }
+
+      return `- ${label} [Pendiente] (obj: ~${mealTargetKcal} kcal | P ${meal.targetProteinG}g, C ${meal.targetCarbsG}g, G ${meal.targetFatsG}g): sin alimentos registrados`;
+    });
+
+    const round1 = (n) => Math.round(n * 10) / 10;
+
+    return [
+      "Eres el asistente nutricional de la app. Sé conciso, práctico y directo. Tienes acceso al registro real del día que se indica abajo; úsalo para responder directamente sin pedir al usuario que vuelva a escribir lo que ya registró.",
+      `Usuario: ${sexLabel}, ${age} años, ${latestCheckIn.weightKg}kg, objetivo: ${goalLabel}. Restricciones/alergias: ${allergies}.`,
+      `Día de ${dayType}. Deportes registrados hoy: ${workoutsText}.`,
+      `Objetivo diario: ${plan.targetCalories} kcal (Proteínas ${plan.targetProteinG}g, Carbos ${plan.targetCarbsG}g, Grasas ${plan.targetFatsG}g).`,
+      `Llevado hasta ahora: ${Math.round(consumedCalories)} kcal (Proteínas ${round1(consumedProteinG)}g, Carbos ${round1(consumedCarbsG)}g, Grasas ${round1(consumedFatsG)}g).`,
+      `Detalle por comidas de hoy:\n${mealLines.join("\n")}`,
+    ].join("\n");
   }
 
   static async callGemini({ settings, body }) {
