@@ -283,6 +283,146 @@ function closeSheet() {
 
 function openLogFoodSheet(meal, plan) {
   const library = Storage.getFoodLibrary();
+
+  const round1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
+
+  const formatScaledAmount = (baseAmount, qty) => {
+    const clean = String(baseAmount || "").trim();
+    if (qty === 1) return clean;
+    const qtyLabel = formatMacroNum(qty);
+    return clean ? `${qtyLabel} × ${clean}` : `${qtyLabel}×`;
+  };
+
+  const addFoodAndSave = (baseFood, qty = 1, saveToLib = true) => {
+    const id =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `food-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const multiplier = Math.max(0.1, Number(qty) || 1);
+    const baseProteinG = round1(baseFood.proteinG);
+    const baseCarbsG = round1(baseFood.carbsG);
+    const baseFatsG = round1(baseFood.fatsG);
+    const baseCalories =
+      Math.round(Number(baseFood.calories)) ||
+      Math.round(baseProteinG * 4 + baseCarbsG * 4 + baseFatsG * 9);
+
+    const entry = {
+      id,
+      name: baseFood.name.trim(),
+      amount: formatScaledAmount(baseFood.amount, multiplier),
+      proteinG: round1(baseProteinG * multiplier),
+      carbsG: round1(baseCarbsG * multiplier),
+      fatsG: round1(baseFatsG * multiplier),
+      calories: Math.round(baseCalories * multiplier),
+    };
+
+    meal.loggedFoods.push(entry);
+    if (saveToLib) {
+      Storage.saveFoodToLibrary({
+        name: baseFood.name.trim(),
+        amount: String(baseFood.amount || "").trim(),
+        proteinG: baseProteinG,
+        carbsG: baseCarbsG,
+        fatsG: baseFatsG,
+        calories: baseCalories,
+      });
+    }
+    Storage.saveDailyPlan(plan);
+    closeSheet();
+    render();
+  };
+
+  const openSavedQuantityStep = (item) => {
+    let qty = 1;
+    const baseCalories =
+      Math.round(Number(item.calories)) ||
+      Math.round((Number(item.proteinG) || 0) * 4 + (Number(item.carbsG) || 0) * 4 + (Number(item.fatsG) || 0) * 9);
+
+    const drawQty = () => {
+      const scaledP = round1((Number(item.proteinG) || 0) * qty);
+      const scaledC = round1((Number(item.carbsG) || 0) * qty);
+      const scaledG = round1((Number(item.fatsG) || 0) * qty);
+      const scaledKcal = Math.round(baseCalories * qty);
+      const scaledAmount = formatScaledAmount(item.amount, qty);
+
+      openSheet(`
+        <h2 style="margin: 0 0 4px;">${escapeHtml(item.name)}</h2>
+        <p class="screen-subtitle" style="margin-bottom: 14px;">
+          ${scaledAmount ? `${escapeHtml(scaledAmount)} · ` : ""}Ajusta la cantidad para <strong>${MEAL_LABELS[meal.type]}</strong>
+        </p>
+
+        <div class="qty-stepper">
+          <button type="button" id="qty-minus-btn" class="qty-btn" aria-label="Restar">−</button>
+          <input id="qty-input" class="qty-input" type="number" step="any" min="0.1" value="${qty}">
+          <button type="button" id="qty-plus-btn" class="qty-btn" aria-label="Sumar">+</button>
+        </div>
+
+        <div class="qty-chips">
+          ${[0.5, 1, 1.5, 2, 3]
+            .map(
+              (preset) =>
+                `<button type="button" class="day-chip ${qty === preset ? "selected" : ""}" data-qty-preset="${preset}">${formatMacroNum(preset)}×</button>`
+            )
+            .join("")}
+        </div>
+
+        <div class="card" style="background:var(--surface-subtle);box-shadow:none;margin:14px 0;">
+          <div class="card-title-row" style="margin-bottom:6px;">
+            <span style="font-size:0.86rem;font-weight:600;color:var(--muted);">Total a añadir</span>
+            <span class="badge badge-warm">${scaledKcal} kcal</span>
+          </div>
+          <div class="food-lib-macros">
+            <div class="food-lib-pill macro-protein">Proteínas<strong>${formatMacroNum(scaledP)} g</strong></div>
+            <div class="food-lib-pill macro-carbs">Carbos<strong>${formatMacroNum(scaledC)} g</strong></div>
+            <div class="food-lib-pill macro-fats">Grasas<strong>${formatMacroNum(scaledG)} g</strong></div>
+          </div>
+        </div>
+
+        <button type="button" id="qty-confirm-btn" class="btn btn-primary full-width" style="margin-bottom:8px;">
+          Añadir (${formatMacroNum(qty)}×) a ${MEAL_LABELS[meal.type]}
+        </button>
+        <button type="button" id="qty-back-btn" class="btn btn-ghost full-width" style="margin-bottom:6px;">
+          ← Volver a la lista
+        </button>
+      `);
+
+      document.getElementById("qty-minus-btn").addEventListener("click", () => {
+        qty = Math.max(0.5, Math.round((qty - 0.5) * 10) / 10);
+        drawQty();
+      });
+
+      document.getElementById("qty-plus-btn").addEventListener("click", () => {
+        qty = Math.round((qty + 0.5) * 10) / 10;
+        drawQty();
+      });
+
+      document.getElementById("qty-input").addEventListener("change", (e) => {
+        const val = Number(e.target.value);
+        if (Number.isFinite(val) && val > 0) {
+          qty = Math.round(val * 100) / 100;
+          drawQty();
+        }
+      });
+
+      sheetContentEl.querySelectorAll("button[data-qty-preset]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          qty = Number(btn.dataset.qtyPreset);
+          drawQty();
+        });
+      });
+
+      document.getElementById("qty-confirm-btn").addEventListener("click", () => {
+        addFoodAndSave(item, qty, false);
+      });
+
+      document.getElementById("qty-back-btn").addEventListener("click", () => {
+        openLogFoodSheet(meal, plan);
+      });
+    };
+
+    drawQty();
+  };
+
   const savedHtml = library.length
     ? `
       <h3 class="sheet-section-title" style="margin-top:14px;">Mis alimentos guardados</h3>
@@ -307,11 +447,11 @@ function openLogFoodSheet(meal, plan) {
       <div class="field-grid">
         <div class="field">
           <label for="lf-name">Alimento *</label>
-          <input id="lf-name" type="text" placeholder="Ej: Pechuga de pollo" required>
+          <input id="lf-name" type="text" placeholder="Ej: Pan integral" required>
         </div>
         <div class="field">
-          <label for="lf-amount">Cantidad</label>
-          <input id="lf-amount" type="text" placeholder="Ej: 150 g">
+          <label for="lf-amount">Porción base</label>
+          <input id="lf-amount" type="text" placeholder="Ej: 1 rebanada / 50 g">
         </div>
       </div>
       <div class="field-grid">
@@ -332,44 +472,19 @@ function openLogFoodSheet(meal, plan) {
           <input id="lf-kcal" type="number" step="1" min="0" placeholder="Auto">
         </div>
       </div>
+      <div class="field">
+        <label for="lf-qty">Multiplicador / raciones (ej. 2 panes = 2)</label>
+        <input id="lf-qty" type="number" step="any" min="0.1" value="1">
+      </div>
       <label class="check-label" style="margin-bottom: 12px;">
         <input id="lf-save-lib" type="checkbox" checked>
-        Guardar en mis alimentos
+        Guardar porción base (1×) en mis alimentos
       </label>
       <p id="lf-error" class="error-msg hidden" style="margin-bottom:8px;"></p>
       <button type="submit" class="btn btn-primary full-width" style="margin-bottom:8px;">Añadir a ${MEAL_LABELS[meal.type]}</button>
     </form>
     ${savedHtml}
   `);
-
-  const addFoodAndSave = (food, saveToLib = true) => {
-    const id =
-      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? crypto.randomUUID()
-        : `food-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    const proteinG = Math.round((Number(food.proteinG) || 0) * 10) / 10;
-    const carbsG = Math.round((Number(food.carbsG) || 0) * 10) / 10;
-    const fatsG = Math.round((Number(food.fatsG) || 0) * 10) / 10;
-    const calories =
-      Math.round(Number(food.calories)) ||
-      Math.round(proteinG * 4 + carbsG * 4 + fatsG * 9);
-
-    const entry = {
-      id,
-      name: food.name.trim(),
-      amount: (food.amount || "").trim(),
-      proteinG,
-      carbsG,
-      fatsG,
-      calories,
-    };
-
-    meal.loggedFoods.push(entry);
-    if (saveToLib) Storage.saveFoodToLibrary(entry);
-    Storage.saveDailyPlan(plan);
-    closeSheet();
-    render();
-  };
 
   document.getElementById("log-food-form").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -389,6 +504,7 @@ function openLogFoodSheet(meal, plan) {
         fatsG: document.getElementById("lf-fats").value,
         calories: document.getElementById("lf-kcal").value,
       },
+      document.getElementById("lf-qty").value,
       document.getElementById("lf-save-lib").checked
     );
   });
@@ -396,7 +512,7 @@ function openLogFoodSheet(meal, plan) {
   sheetContentEl.querySelectorAll("button[data-saved-idx]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const item = library[Number(btn.dataset.savedIdx)];
-      if (item) addFoodAndSave(item, true);
+      if (item) openSavedQuantityStep(item);
     });
   });
 }
