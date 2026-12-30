@@ -205,6 +205,7 @@ export class DailyPlan {
     targetFatsG = 0,
     workoutCompleted = false,
     loggedWorkouts = [],
+    waterGlasses = 0,
     meals = [],
   } = {}) {
     this.id = id;
@@ -215,6 +216,7 @@ export class DailyPlan {
     this.targetCarbsG = Math.round(Number(targetCarbsG));
     this.targetFatsG = Math.round(Number(targetFatsG));
     this.workoutCompleted = Boolean(workoutCompleted);
+    this.waterGlasses = Math.max(0, Math.round(Number(waterGlasses) || 0));
     this.loggedWorkouts = Array.isArray(loggedWorkouts)
       ? loggedWorkouts.map((w) => ({
           id: w.id || generateId(),
@@ -228,6 +230,10 @@ export class DailyPlan {
 
   getBurnedCalories() {
     return this.loggedWorkouts.reduce((sum, w) => sum + (Number(w.caloriesBurned) || 0), 0);
+  }
+
+  getWaterMl() {
+    return this.waterGlasses * 250;
   }
 
   toJSON() {

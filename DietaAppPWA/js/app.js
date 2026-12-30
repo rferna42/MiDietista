@@ -229,6 +229,7 @@ function rebuildPlanForTrainingToggle(dateKey, isTrainingDay, nextLoggedWorkouts
 
   if (current) {
     updated.workoutCompleted = current.workoutCompleted;
+    updated.waterGlasses = current.waterGlasses || 0;
     updated.meals.forEach((meal) => {
       const prev = current.meals.find((m) => m.type === meal.type);
       if (prev) {
@@ -2277,6 +2278,27 @@ function attachMainListeners(profile, latestCheckIn, plan) {
 
     document.getElementById("pick-day-sports-btn")?.addEventListener("click", () => {
       openSelectDaySportsSheet(plan, state.selectedDateKey);
+    });
+
+    document.getElementById("water-minus-btn")?.addEventListener("click", () => {
+      plan.waterGlasses = Math.max(0, plan.waterGlasses - 1);
+      Storage.saveDailyPlan(plan);
+      render();
+    });
+
+    document.getElementById("water-plus-btn")?.addEventListener("click", () => {
+      plan.waterGlasses = plan.waterGlasses + 1;
+      Storage.saveDailyPlan(plan);
+      render();
+    });
+
+    document.querySelectorAll("button[data-water-glass]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const num = Number(btn.dataset.waterGlass);
+        plan.waterGlasses = plan.waterGlasses === num ? num - 1 : num;
+        Storage.saveDailyPlan(plan);
+        render();
+      });
     });
 
     document.querySelectorAll("input[data-meal-id]").forEach((cb) => {

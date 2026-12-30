@@ -1413,3 +1413,60 @@ body {
   color: var(--primary-dark);
   font-weight: 700;
 }
+
+/* Water Tracker Card */
+.water-card {
+  padding: 14px 16px;
+}
+
+.water-badge {
+  background: #e6f2f7;
+  color: #24617f;
+}
+
+.water-glasses-row {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 6px;
+  margin: 10px 0 12px;
+}
+
+.water-glass-btn {
+  appearance: none;
+  border: 1.5px solid #cde2ec;
+  background: #f4f9fb;
+  border-radius: 6px 6px 10px 10px;
+  height: 36px;
+  padding: 0;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.12s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.water-glass-btn:active {
+  transform: scale(0.92);
+}
+
+.water-glass-btn.filled {
+  border-color: #3b82a6;
+  background: linear-gradient(180deg, #5ba4c7 0%, #3b82a6 100%);
+}
+
+.water-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.water-step-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.water-hint {
+  font-size: 0.8rem;
+  color: var(--muted);
+}

@@ -152,12 +152,16 @@ export class GeminiService {
 
     const round1 = (n) => Math.round(n * 10) / 10;
 
+    const waterGlasses = plan.waterGlasses || 0;
+    const waterMl = waterGlasses * 250;
+
     return [
       "Eres el asistente nutricional de la app. Sé conciso, práctico y directo. Tienes acceso al registro real del día que se indica abajo; úsalo para responder directamente sin pedir al usuario que vuelva a escribir lo que ya registró.",
       `Usuario: ${sexLabel}, ${age} años, ${latestCheckIn.weightKg}kg, objetivo: ${goalLabel}. Restricciones/alergias: ${allergies}.`,
       `Día de ${dayType}. Deportes registrados hoy: ${workoutsText}.`,
       `Objetivo diario: ${plan.targetCalories} kcal (Proteínas ${plan.targetProteinG}g, Carbos ${plan.targetCarbsG}g, Grasas ${plan.targetFatsG}g).`,
       `Llevado hasta ahora: ${Math.round(consumedCalories)} kcal (Proteínas ${round1(consumedProteinG)}g, Carbos ${round1(consumedCarbsG)}g, Grasas ${round1(consumedFatsG)}g).`,
+      `Agua consumida hoy: ${waterGlasses} vaso${waterGlasses === 1 ? "" : "s"} (${waterMl} ml / 2000 ml objetivo).`,
       `Detalle por comidas de hoy:\n${mealLines.join("\n")}`,
     ].join("\n");
   }
