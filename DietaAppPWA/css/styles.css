@@ -1274,3 +1274,82 @@ body {
   grid-template-columns: repeat(5, 1fr);
   gap: 6px;
 }
+
+/* Collapsible Sports Library & Optional Suggestion */
+.collapsible-header {
+  appearance: none;
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+}
+
+.collapsible-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.collapsible-chevron {
+  font-size: 1.1rem;
+  color: var(--muted);
+}
+
+.sport-compact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.sport-compact-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+}
+
+.sport-compact-info {
+  min-width: 0;
+  font-size: 0.9rem;
+}
+
+.sport-compact-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.btn-xs {
+  padding: 5px 9px;
+  font-size: 0.78rem;
+  border-radius: 9px;
+}
+
+.sport-suggestion-card {
+  background: #fffaf3;
+  border: 1.5px dashed rgba(224, 142, 69, 0.55);
+  box-shadow: none;
+}
+
+.suggestion-details summary {
+  cursor: pointer;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--warm-text);
+  user-select: none;
+}

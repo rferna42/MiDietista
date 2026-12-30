@@ -62,6 +62,7 @@ const state = {
   tab: "today",
   selectedDateKey: getDateKey(new Date()),
   foodSearchQuery: "",
+  sportsLibraryExpanded: false,
   onboardingStep: 1,
   onboardingError: "",
   onboardingDraft: {
@@ -1779,6 +1780,7 @@ function renderSportsTab(plan, dateKey) {
   const targetDate = plan ? plan.date : parseDateKey(dateKey);
   const workout = getWorkoutForDate(targetDate);
   const isToday = dateKey === getDateKey(new Date());
+  const isExpanded = Boolean(state.sportsLibraryExpanded);
 
   const activeListHtml = activeWorkouts.length
     ? activeWorkouts
@@ -1795,23 +1797,20 @@ function renderSportsTab(plan, dateKey) {
         .join("")
     : `<p class="screen-subtitle" style="margin: 4px 0 10px;">Aún no has añadido deportes para ${isToday ? "hoy" : "este día"}.</p>`;
 
-  const libraryHtml = library
+  const compactLibraryHtml = library
     .map(
       (s) => `
-    <article class="card food-lib-card">
-      <div class="food-lib-head">
-        <div>
-          <h3 class="food-lib-title">${escapeHtml(s.name)}</h3>
-          <span class="food-lib-amount">${s.durationMinutes} min</span>
-        </div>
-        <span class="badge badge-warm">~${s.caloriesBurned} kcal</span>
+    <div class="sport-compact-row">
+      <div class="sport-compact-info">
+        <strong>${escapeHtml(s.name)}</strong>
+        <span class="logged-food-meta">${s.durationMinutes} min · ~${s.caloriesBurned} kcal</span>
       </div>
-      <div class="food-lib-actions">
-        <button type="button" class="btn btn-primary btn-sm" data-quick-add-sport="${escapeHtml(s.name)}">+ Añadir al día</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-edit-sport-name="${escapeHtml(s.name)}">Editar</button>
-        <button type="button" class="btn btn-danger-ghost" data-delete-sport-name="${escapeHtml(s.name)}">Borrar</button>
+      <div class="sport-compact-actions">
+        <button type="button" class="btn btn-primary btn-xs" data-quick-add-sport="${escapeHtml(s.name)}" aria-label="Añadir ${escapeHtml(s.name)}">+</button>
+        <button type="button" class="btn btn-secondary btn-xs" data-edit-sport-name="${escapeHtml(s.name)}">Editar</button>
+        <button type="button" class="btn btn-danger-ghost btn-xs" data-delete-sport-name="${escapeHtml(s.name)}" aria-label="Borrar ${escapeHtml(s.name)}">×</button>
       </div>
-    </article>`
+    </div>`
     )
     .join("");
 
@@ -1839,25 +1838,45 @@ function renderSportsTab(plan, dateKey) {
     </section>
 
     <section class="card">
+      <button type="button" id="toggle-sports-library-btn" class="collapsible-header" aria-expanded="${isExpanded}">
+        <div class="collapsible-title">
+          <h3>Mis deportes guardados</h3>
+          <span class="badge badge-muted">${library.length}</span>
+        </div>
+        <span class="collapsible-chevron" aria-hidden="true">${isExpanded ? "▾" : "▸"}</span>
+      </button>
+      ${
+        isExpanded
+          ? `<div class="sport-compact-list">${compactLibraryHtml}</div>`
+          : `<p class="screen-subtitle" style="margin:6px 0 0;">Pulsa para ver, añadir rápido, editar o borrar tus deportes.</p>`
+      }
+    </section>
+
+    <section class="card sport-suggestion-card">
       <div class="card-title-row">
-        <h3>Recomendación en casa (${workout.durationMinutes} min)</h3>
-        <span class="badge ${plan?.workoutCompleted ? "" : "badge-warm"}">${plan?.workoutCompleted ? "Completada" : "Para tu déficit"}</span>
+        <span class="badge ${plan?.workoutCompleted ? "" : "badge-warm"}">
+          ${plan?.workoutCompleted ? "✓ Realizada hoy" : "💡 Sugerencia opcional"}
+        </span>
+        <span class="screen-subtitle" style="margin:0;">${workout.durationMinutes} min en casa</span>
       </div>
-      <p style="margin: 4px 0 6px; font-weight: 600;">${escapeHtml(workout.title)}</p>
-      <ul class="exercise-list">
-        ${workout.exercises.map((ex) => `<li>${escapeHtml(ex)}</li>`).join("")}
-      </ul>
+      <h3 style="margin: 6px 0 2px;">${escapeHtml(workout.title)}</h3>
+      <p class="screen-subtitle" style="margin: 0 0 10px;">
+        Es solo una idea sencilla por si hoy te apetece moverte para ayudar al déficit.
+      </p>
+      <details class="suggestion-details">
+        <summary>Ver ejercicios (${workout.exercises.length})</summary>
+        <ul class="exercise-list" style="margin-top:8px;">
+          ${workout.exercises.map((ex) => `<li>${escapeHtml(ex)}</li>`).join("")}
+        </ul>
+      </details>
       ${
         plan
-          ? `<button type="button" id="workout-toggle-btn" class="btn ${plan.workoutCompleted ? "btn-secondary" : "btn-primary"} full-width">
-              ${plan.workoutCompleted ? "Desmarcar rutina" : "Marcar rutina completada"}
+          ? `<button type="button" id="workout-toggle-btn" class="btn ${plan.workoutCompleted ? "btn-secondary" : "btn-warm-outline"} btn-sm full-width" style="margin-top:10px;">
+              ${plan.workoutCompleted ? "Desmarcar sugerencia" : "La he hecho hoy"}
             </button>`
           : ""
       }
     </section>
-
-    <h3 style="margin: 16px 0 10px; font-size: 1rem;">Mis deportes (${library.length})</h3>
-    ${libraryHtml}
   `;
 }
 
@@ -2165,6 +2184,11 @@ function attachMainListeners(profile, latestCheckIn, plan) {
       });
     });
   } else if (state.tab === "sports") {
+    document.getElementById("toggle-sports-library-btn")?.addEventListener("click", () => {
+      state.sportsLibraryExpanded = !state.sportsLibraryExpanded;
+      render();
+    });
+
     document.getElementById("add-lib-sport-btn")?.addEventListener("click", () => {
       openSportEditorSheet(null);
     });
