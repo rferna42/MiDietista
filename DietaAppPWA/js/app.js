@@ -65,6 +65,7 @@ const state = {
   selectedDateKey: getDateKey(new Date()),
   foodSearchQuery: "",
   foodsLibraryExpanded: false,
+  mealsLibraryExpanded: false,
   sportsLibraryExpanded: false,
   onboardingStep: 1,
   onboardingError: "",
@@ -1851,37 +1852,31 @@ function renderFoodsTab() {
     ? allFoods.filter((item) => item.name.toLowerCase().includes(query))
     : allFoods;
   const isExpanded = Boolean(state.foodsLibraryExpanded) || Boolean(query);
+  const isMealsExpanded = Boolean(state.mealsLibraryExpanded);
 
-  const savedMealsHtml = savedMeals.length
+  const compactMealsHtml = savedMeals.length
     ? savedMeals
         .map((m) => {
           const summary = m.items
             .map((it) => `${Number(it.qty) !== 1 ? `${formatMacroNum(it.qty)}× ` : ""}${it.name}`)
             .join(" · ");
           return `
-        <article class="card food-lib-card" style="margin-bottom:10px;">
-          <div class="food-lib-head">
-            <div>
-              <h3 class="food-lib-title">🍽️ ${escapeHtml(m.name)}</h3>
-              <span class="food-lib-amount">${escapeHtml(summary)}</span>
-            </div>
-            <span class="badge badge-warm">${m.totalCalories} kcal</span>
+        <div class="sport-compact-row">
+          <div class="sport-compact-info">
+            <strong>🍽️ ${escapeHtml(m.name)}</strong> <span class="badge badge-warm" style="padding:1px 6px;font-size:0.72rem;">${m.totalCalories} kcal</span>
+            <span class="logged-food-meta">${escapeHtml(summary)}</span>
+            <span class="logged-food-meta">Prot ${formatMacroNum(m.totalProteinG)}g · Carb ${formatMacroNum(m.totalCarbsG)}g · Gras ${formatMacroNum(m.totalFatsG)}g</span>
           </div>
-          <div class="food-lib-macros">
-            <div class="food-lib-pill macro-protein">Proteínas<strong>${formatMacroNum(m.totalProteinG)} g</strong></div>
-            <div class="food-lib-pill macro-carbs">Carbos<strong>${formatMacroNum(m.totalCarbsG)} g</strong></div>
-            <div class="food-lib-pill macro-fats">Grasas<strong>${formatMacroNum(m.totalFatsG)} g</strong></div>
+          <div class="sport-compact-actions">
+            <button type="button" class="btn btn-secondary btn-xs" data-edit-meal-id="${escapeHtml(m.id)}">Editar</button>
+            <button type="button" class="btn btn-danger-ghost btn-xs" data-delete-meal-id="${escapeHtml(m.id)}" aria-label="Borrar ${escapeHtml(m.name)}">×</button>
           </div>
-          <div class="food-lib-actions">
-            <button type="button" class="btn btn-secondary btn-sm" data-edit-meal-id="${escapeHtml(m.id)}">Editar</button>
-            <button type="button" class="btn btn-danger-ghost" data-delete-meal-id="${escapeHtml(m.id)}">Borrar</button>
-          </div>
-        </article>`;
+        </div>`;
         })
         .join("")
     : `
-      <div class="card empty-day-card" style="padding:18px 14px;">
-        <p style="margin:0 0 12px;">Combina varios de tus alimentos guardados (ej. <em>2× Pan + 2× Huevo</em>) para añadir comidas enteras en un toque.</p>
+      <div style="text-align:center;padding:8px 4px;">
+        <p class="screen-subtitle" style="margin:0 0 10px;">Combina varios de tus alimentos guardados (ej. <em>2× Pan + 2× Huevo</em>) para añadir comidas enteras en un toque.</p>
         <button type="button" id="empty-add-meal-btn" class="btn btn-primary btn-sm">+ Nueva comida</button>
       </div>
     `;
@@ -1916,13 +1911,22 @@ function renderFoodsTab() {
       </div>
     </div>
 
-    <div class="card-title-row" style="margin-bottom:8px;">
-      <h2 style="font-size:1rem;">Mis comidas guardadas</h2>
-      <span class="badge">${savedMeals.length}</span>
-    </div>
-    ${savedMealsHtml}
+    <section class="card">
+      <button type="button" id="toggle-meals-library-btn" class="collapsible-header" aria-expanded="${isMealsExpanded}">
+        <div class="collapsible-title">
+          <h3>Mis comidas guardadas</h3>
+          <span class="badge ${savedMeals.length ? "" : "badge-muted"}">${savedMeals.length}</span>
+        </div>
+        <span class="collapsible-chevron" aria-hidden="true">${isMealsExpanded ? "▾" : "▸"}</span>
+      </button>
+      ${
+        isMealsExpanded
+          ? `<div class="sport-compact-list">${compactMealsHtml}</div>`
+          : `<p class="screen-subtitle" style="margin:6px 0 0;">Pulsa para ver, editar o borrar tus comidas compuestas.</p>`
+      }
+    </section>
 
-    <section class="card" style="margin-top:14px;">
+    <section class="card">
       <button type="button" id="toggle-foods-library-btn" class="collapsible-header" aria-expanded="${isExpanded}">
         <div class="collapsible-title">
           <h3>Mis alimentos guardados</h3>
@@ -2692,6 +2696,11 @@ function attachMainListeners(profile, latestCheckIn, plan) {
       });
     });
   } else if (state.tab === "foods") {
+    document.getElementById("toggle-meals-library-btn")?.addEventListener("click", () => {
+      state.mealsLibraryExpanded = !state.mealsLibraryExpanded;
+      render();
+    });
+
     document.getElementById("toggle-foods-library-btn")?.addEventListener("click", () => {
       state.foodsLibraryExpanded = !state.foodsLibraryExpanded;
       render();
