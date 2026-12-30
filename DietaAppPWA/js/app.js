@@ -51,6 +51,8 @@ const DEFAULT_CHAT_SUGGESTIONS = [
   "Dame un snack ligero y rápido",
 ];
 
+const appHeaderEl = document.getElementById("app-header");
+const headerSettingsBtnEl = document.getElementById("header-settings-btn");
 const appEl = document.getElementById("app");
 const tabBarEl = document.getElementById("tab-bar");
 const sheetBackdropEl = document.getElementById("sheet-backdrop");
@@ -62,6 +64,7 @@ const state = {
   tab: "today",
   selectedDateKey: getDateKey(new Date()),
   foodSearchQuery: "",
+  foodsLibraryExpanded: false,
   sportsLibraryExpanded: false,
   onboardingStep: 1,
   onboardingError: "",
@@ -444,6 +447,24 @@ function openLogFoodSheet(meal, plan) {
     drawQty();
   };
 
+  const mealLibrary = Storage.getMealLibrary();
+  const savedMealsHtml = mealLibrary.length
+    ? `
+      <h3 class="sheet-section-title" style="margin-top:0;">Mis comidas guardadas</h3>
+      <div class="saved-food-list" style="margin-bottom:14px;">
+        ${mealLibrary
+          .map(
+            (m) => `
+          <button type="button" class="saved-food-btn saved-meal-btn" data-saved-meal-id="${escapeHtml(m.id)}">
+            <strong>🍽️ ${escapeHtml(m.name)}</strong>
+            <span>${m.totalCalories} kcal · Prot ${formatMacroNum(m.totalProteinG)}g · Carb ${formatMacroNum(m.totalCarbsG)}g · Gras ${formatMacroNum(m.totalFatsG)}g · ${m.items.length} alimento${m.items.length === 1 ? "" : "s"}</span>
+          </button>`
+          )
+          .join("")}
+      </div>
+    `
+    : "";
+
   const savedHtml = library.length
     ? `
       <h3 class="sheet-section-title" style="margin-top:14px;">Mis alimentos guardados</h3>
@@ -462,8 +483,10 @@ function openLogFoodSheet(meal, plan) {
     : "";
 
   openSheet(`
-    <h2 style="margin: 0 0 4px;">Registrar alimento</h2>
-    <p class="screen-subtitle" style="margin-bottom: 12px;">${MEAL_LABELS[meal.type]} · Si dejas las kcal vacías, se calculan solas.</p>
+    <h2 style="margin: 0 0 4px;">Añadir a ${MEAL_LABELS[meal.type]}</h2>
+    <p class="screen-subtitle" style="margin-bottom: 12px;">Elige una comida guardada o registra un alimento suelto.</p>
+    ${savedMealsHtml}
+    <h3 class="sheet-section-title">${savedMealsHtml ? "O añade un alimento manual" : "Registrar alimento"}</h3>
     <form id="log-food-form">
       <div class="field-grid">
         <div class="field">
@@ -506,6 +529,32 @@ function openLogFoodSheet(meal, plan) {
     </form>
     ${savedHtml}
   `);
+
+  sheetContentEl.querySelectorAll("button[data-saved-meal-id]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const template = mealLibrary.find((m) => m.id === btn.dataset.savedMealId);
+      if (!template) return;
+      template.items.forEach((it) => {
+        const multiplier = Math.max(0.1, Number(it.qty) || 1);
+        const id =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `food-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        meal.loggedFoods.push({
+          id,
+          name: it.name,
+          amount: formatScaledAmount(it.amount, multiplier),
+          proteinG: round1((Number(it.proteinG) || 0) * multiplier),
+          carbsG: round1((Number(it.carbsG) || 0) * multiplier),
+          fatsG: round1((Number(it.fatsG) || 0) * multiplier),
+          calories: Math.round((Number(it.calories) || 0) * multiplier),
+        });
+      });
+      Storage.saveDailyPlan(plan);
+      closeSheet();
+      render();
+    });
+  });
 
   document.getElementById("log-food-form").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -877,6 +926,7 @@ function renderOnboardingPreviewSummary() {
 }
 
 function renderWelcomeView(profile, latestCheckIn) {
+  appHeaderEl.classList.add("hidden");
   tabBarEl.classList.add("hidden");
   const hasSavedPlan = Boolean(profile && latestCheckIn);
   const savedKcal = hasSavedPlan
@@ -958,6 +1008,7 @@ function renderWelcomeView(profile, latestCheckIn) {
 }
 
 function renderOnboarding() {
+  appHeaderEl.classList.add("hidden");
   tabBarEl.classList.add("hidden");
   const step = state.onboardingStep;
   const d = state.onboardingDraft;
@@ -1248,7 +1299,6 @@ function renderTodayTab(profile, plan, dateKey) {
       </div>
       <div style="display:flex;align-items:center;gap:6px;">
         <span class="badge">${GOAL_LABELS[profile.goal]}</span>
-        <button type="button" id="open-settings-btn" class="icon-btn" aria-label="Ajustes">⚙️</button>
       </div>
     </div>
     ${renderDateNavBar(dateKey)}
@@ -1626,64 +1676,263 @@ function openFoodLibraryEditorSheet(existingItem = null) {
   });
 }
 
+function openMealTemplateEditorSheet(existingMeal = null) {
+  const foodLibrary = Storage.getFoodLibrary();
+  if (!foodLibrary.length) {
+    openSheet(`
+      <h2 style="margin: 0 0 6px;">Primero añade alimentos</h2>
+      <p class="screen-subtitle" style="margin-bottom: 14px;">
+        Para crear una comida compuesta necesitas tener al menos un alimento guardado en tu despensa.
+      </p>
+      <button type="button" id="meal-editor-add-food-btn" class="btn btn-primary full-width" style="margin-bottom:8px;">
+        + Añadir mi primer alimento
+      </button>
+    `);
+    document.getElementById("meal-editor-add-food-btn")?.addEventListener("click", () => {
+      openFoodLibraryEditorSheet(null);
+    });
+    return;
+  }
+
+  const isEditing = Boolean(existingMeal);
+  let draftName = existingMeal ? existingMeal.name : "";
+  const qtyByName = new Map();
+  if (existingMeal && Array.isArray(existingMeal.items)) {
+    existingMeal.items.forEach((it) => {
+      qtyByName.set(it.name.toLowerCase(), Math.max(0.5, Number(it.qty) || 1));
+    });
+  }
+
+  const round1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
+
+  const draw = () => {
+    const selectedItems = foodLibrary
+      .map((f) => {
+        const qty = qtyByName.get(f.name.toLowerCase()) || 0;
+        return qty > 0 ? { ...f, qty } : null;
+      })
+      .filter(Boolean);
+
+    const totalP = round1(selectedItems.reduce((s, it) => s + (Number(it.proteinG) || 0) * it.qty, 0));
+    const totalC = round1(selectedItems.reduce((s, it) => s + (Number(it.carbsG) || 0) * it.qty, 0));
+    const totalG = round1(selectedItems.reduce((s, it) => s + (Number(it.fatsG) || 0) * it.qty, 0));
+    const totalKcal = Math.round(selectedItems.reduce((s, it) => s + (Number(it.calories) || 0) * it.qty, 0));
+
+    openSheet(`
+      <h2 style="margin: 0 0 4px;">${isEditing ? "Editar comida" : "Nueva comida guardada"}</h2>
+      <p class="screen-subtitle" style="margin-bottom: 12px;">Combina varios alimentos guardados para añadirlos de una vez en <strong>Hoy</strong>.</p>
+      <form id="meal-template-form">
+        <div class="field">
+          <label for="mt-name">Nombre de la comida *</label>
+          <input id="mt-name" type="text" value="${escapeHtml(draftName)}" placeholder="Ej: Desayuno habitual" required>
+        </div>
+
+        <div class="card" style="background:var(--surface-subtle);box-shadow:none;margin:10px 0 12px;padding:12px;">
+          <div class="card-title-row" style="margin-bottom:6px;">
+            <span style="font-size:0.84rem;font-weight:600;color:var(--muted);">Total (${selectedItems.length} alimento${selectedItems.length === 1 ? "" : "s"})</span>
+            <span class="badge badge-warm">${totalKcal} kcal</span>
+          </div>
+          <div class="food-lib-macros">
+            <div class="food-lib-pill macro-protein">Proteínas<strong>${formatMacroNum(totalP)} g</strong></div>
+            <div class="food-lib-pill macro-carbs">Carbos<strong>${formatMacroNum(totalC)} g</strong></div>
+            <div class="food-lib-pill macro-fats">Grasas<strong>${formatMacroNum(totalG)} g</strong></div>
+          </div>
+        </div>
+
+        <h3 class="sheet-section-title" style="margin-top:0;">Alimentos incluidos</h3>
+        <div class="meal-builder-list">
+          ${foodLibrary
+            .map((f, idx) => {
+              const qty = qtyByName.get(f.name.toLowerCase()) || 0;
+              const isSelected = qty > 0;
+              return `
+            <div class="meal-builder-row ${isSelected ? "selected" : ""}">
+              <div class="meal-builder-info">
+                <strong>${escapeHtml(f.name)}</strong>
+                <span class="logged-food-meta">${f.amount ? `${escapeHtml(f.amount)} · ` : ""}${f.calories} kcal</span>
+              </div>
+              <div class="meal-builder-controls">
+                ${
+                  isSelected
+                    ? `
+                  <button type="button" class="btn btn-secondary btn-xs" data-mt-minus="${idx}" aria-label="Restar">−</button>
+                  <span class="meal-builder-qty">${formatMacroNum(qty)}×</span>
+                  <button type="button" class="btn btn-primary btn-xs" data-mt-plus="${idx}" aria-label="Sumar">+</button>
+                `
+                    : `<button type="button" class="btn btn-secondary btn-xs" data-mt-plus="${idx}">+ Añadir</button>`
+                }
+              </div>
+            </div>`;
+            })
+            .join("")}
+        </div>
+
+        <p id="mt-error" class="error-msg hidden" style="margin:8px 0;"></p>
+        <button type="submit" class="btn btn-primary full-width" style="margin:12px 0 8px;">
+          ${isEditing ? "Guardar cambios" : "Guardar comida"}
+        </button>
+      </form>
+    `);
+
+    const nameInput = document.getElementById("mt-name");
+    nameInput.addEventListener("input", (e) => {
+      draftName = e.target.value;
+    });
+
+    sheetContentEl.querySelectorAll("button[data-mt-plus]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const f = foodLibrary[Number(btn.dataset.mtPlus)];
+        const key = f.name.toLowerCase();
+        const curr = qtyByName.get(key) || 0;
+        qtyByName.set(key, curr === 0 ? 1 : Math.round((curr + 0.5) * 10) / 10);
+        draw();
+      });
+    });
+
+    sheetContentEl.querySelectorAll("button[data-mt-minus]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const f = foodLibrary[Number(btn.dataset.mtMinus)];
+        const key = f.name.toLowerCase();
+        const curr = qtyByName.get(key) || 0;
+        if (curr <= 0.5) {
+          qtyByName.delete(key);
+        } else {
+          qtyByName.set(key, Math.round((curr - 0.5) * 10) / 10);
+        }
+        draw();
+      });
+    });
+
+    document.getElementById("meal-template-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("mt-name").value.trim();
+      const err = document.getElementById("mt-error");
+      if (!name) {
+        err.textContent = "Introduce un nombre para la comida.";
+        err.classList.remove("hidden");
+        return;
+      }
+      if (!selectedItems.length) {
+        err.textContent = "Selecciona al menos un alimento para la comida.";
+        err.classList.remove("hidden");
+        return;
+      }
+
+      if (isEditing) {
+        Storage.updateMealInLibrary(existingMeal.id, { name, items: selectedItems });
+      } else {
+        Storage.saveMealToLibrary({ name, items: selectedItems });
+      }
+      closeSheet();
+      render();
+    });
+  };
+
+  draw();
+}
+
 function renderFoodsTab() {
   const allFoods = Storage.getFoodLibrary();
+  const savedMeals = Storage.getMealLibrary();
   const query = state.foodSearchQuery.trim().toLowerCase();
   const filtered = query
     ? allFoods.filter((item) => item.name.toLowerCase().includes(query))
     : allFoods;
+  const isExpanded = Boolean(state.foodsLibraryExpanded) || Boolean(query);
 
-  const listHtml = filtered.length
+  const savedMealsHtml = savedMeals.length
+    ? savedMeals
+        .map((m) => {
+          const summary = m.items
+            .map((it) => `${Number(it.qty) !== 1 ? `${formatMacroNum(it.qty)}× ` : ""}${it.name}`)
+            .join(" · ");
+          return `
+        <article class="card food-lib-card" style="margin-bottom:10px;">
+          <div class="food-lib-head">
+            <div>
+              <h3 class="food-lib-title">🍽️ ${escapeHtml(m.name)}</h3>
+              <span class="food-lib-amount">${escapeHtml(summary)}</span>
+            </div>
+            <span class="badge badge-warm">${m.totalCalories} kcal</span>
+          </div>
+          <div class="food-lib-macros">
+            <div class="food-lib-pill macro-protein">Proteínas<strong>${formatMacroNum(m.totalProteinG)} g</strong></div>
+            <div class="food-lib-pill macro-carbs">Carbos<strong>${formatMacroNum(m.totalCarbsG)} g</strong></div>
+            <div class="food-lib-pill macro-fats">Grasas<strong>${formatMacroNum(m.totalFatsG)} g</strong></div>
+          </div>
+          <div class="food-lib-actions">
+            <button type="button" class="btn btn-secondary btn-sm" data-edit-meal-id="${escapeHtml(m.id)}">Editar</button>
+            <button type="button" class="btn btn-danger-ghost" data-delete-meal-id="${escapeHtml(m.id)}">Borrar</button>
+          </div>
+        </article>`;
+        })
+        .join("")
+    : `
+      <div class="card empty-day-card" style="padding:18px 14px;">
+        <p style="margin:0 0 12px;">Combina varios de tus alimentos guardados (ej. <em>2× Pan + 2× Huevo</em>) para añadir comidas enteras en un toque.</p>
+        <button type="button" id="empty-add-meal-btn" class="btn btn-primary btn-sm">+ Nueva comida</button>
+      </div>
+    `;
+
+  const compactFoodsHtml = filtered.length
     ? filtered
         .map(
           (item) => `
-      <article class="card food-lib-card">
-        <div class="food-lib-head">
-          <div>
-            <h3 class="food-lib-title">${escapeHtml(item.name)}</h3>
-            ${item.amount ? `<span class="food-lib-amount">${escapeHtml(item.amount)}</span>` : ""}
-          </div>
-          <span class="badge badge-warm">${item.calories} kcal</span>
+      <div class="sport-compact-row">
+        <div class="sport-compact-info">
+          <strong>${escapeHtml(item.name)}</strong>${item.amount ? ` <span class="food-lib-amount">· ${escapeHtml(item.amount)}</span>` : ""}
+          <span class="logged-food-meta">${item.calories} kcal · Prot ${formatMacroNum(item.proteinG)}g · Carb ${formatMacroNum(item.carbsG)}g · Gras ${formatMacroNum(item.fatsG)}g</span>
         </div>
-        <div class="food-lib-macros">
-          <div class="food-lib-pill macro-protein">Proteínas<strong>${formatMacroNum(item.proteinG)} g</strong></div>
-          <div class="food-lib-pill macro-carbs">Carbos<strong>${formatMacroNum(item.carbsG)} g</strong></div>
-          <div class="food-lib-pill macro-fats">Grasas<strong>${formatMacroNum(item.fatsG)} g</strong></div>
+        <div class="sport-compact-actions">
+          <button type="button" class="btn btn-secondary btn-xs" data-edit-food-name="${escapeHtml(item.name)}">Editar</button>
+          <button type="button" class="btn btn-danger-ghost btn-xs" data-delete-lib-food="${escapeHtml(item.name)}" aria-label="Borrar ${escapeHtml(item.name)}">×</button>
         </div>
-        <div class="food-lib-actions">
-          <button type="button" class="btn btn-secondary btn-sm" data-edit-food-name="${escapeHtml(item.name)}">Editar</button>
-          <button type="button" class="btn btn-danger-ghost" data-delete-lib-food="${escapeHtml(item.name)}">Borrar</button>
-        </div>
-      </article>`
+      </div>`
         )
         .join("")
-    : `
-      <section class="card empty-day-card">
-        <h3>${allFoods.length ? "Sin coincidencias" : "Tu despensa está vacía"}</h3>
-        <p>${allFoods.length ? "Prueba con otro término de búsqueda." : "Añade tus alimentos habituales para registrarlos en tus comidas con un solo toque."}</p>
-        ${allFoods.length ? "" : `<button type="button" id="empty-add-food-btn" class="btn btn-primary">+ Nuevo alimento</button>`}
-      </section>
-    `;
+    : `<p class="screen-subtitle" style="margin:8px 0 0;">${allFoods.length ? "Sin coincidencias para esa búsqueda." : "Aún no has guardado alimentos."}</p>`;
 
   return `
     <div class="screen-header">
       <div>
-        <h1>Mis alimentos</h1>
-        <p class="screen-subtitle">${allFoods.length} guardado${allFoods.length === 1 ? "" : "s"}</p>
+        <h1>Alimentos</h1>
+        <p class="screen-subtitle">${savedMeals.length} comida${savedMeals.length === 1 ? "" : "s"} · ${allFoods.length} alimento${allFoods.length === 1 ? "" : "s"}</p>
       </div>
       <div style="display:flex;align-items:center;gap:6px;">
-        <button type="button" id="add-lib-food-btn" class="btn btn-primary btn-sm">+ Nuevo</button>
-        <button type="button" id="open-settings-btn" class="icon-btn" aria-label="Ajustes">⚙️</button>
+        <button type="button" id="add-lib-food-btn" class="btn btn-secondary btn-sm">+ Alimento</button>
+        <button type="button" id="add-meal-template-btn" class="btn btn-primary btn-sm">+ Comida</button>
       </div>
     </div>
 
-    ${
-      allFoods.length
-        ? `<input id="foods-search-input" class="foods-search" type="search" value="${escapeHtml(state.foodSearchQuery)}" placeholder="Buscar alimento…">`
-        : ""
-    }
+    <div class="card-title-row" style="margin-bottom:8px;">
+      <h2 style="font-size:1rem;">Mis comidas guardadas</h2>
+      <span class="badge">${savedMeals.length}</span>
+    </div>
+    ${savedMealsHtml}
 
-    ${listHtml}
+    <section class="card" style="margin-top:14px;">
+      <button type="button" id="toggle-foods-library-btn" class="collapsible-header" aria-expanded="${isExpanded}">
+        <div class="collapsible-title">
+          <h3>Mis alimentos guardados</h3>
+          <span class="badge badge-muted">${allFoods.length}</span>
+        </div>
+        <span class="collapsible-chevron" aria-hidden="true">${isExpanded ? "▾" : "▸"}</span>
+      </button>
+      ${
+        isExpanded
+          ? `
+        ${
+          allFoods.length
+            ? `<input id="foods-search-input" class="foods-search" type="search" style="margin:12px 0 8px;box-shadow:none;" value="${escapeHtml(state.foodSearchQuery)}" placeholder="Buscar alimento…">`
+            : ""
+        }
+        <div class="sport-compact-list" style="margin-top:${allFoods.length ? "0" : "10px"};padding-top:${allFoods.length ? "0" : "10px"};border-top:${allFoods.length ? "none" : "1px solid var(--border)"};">
+          ${compactFoodsHtml}
+        </div>
+      `
+          : `<p class="screen-subtitle" style="margin:6px 0 0;">Pulsa para ver, buscar, editar o borrar tus alimentos.</p>`
+      }
+    </section>
   `;
 }
 
@@ -1857,7 +2106,6 @@ function renderSportsTab(plan, dateKey) {
       </div>
       <div style="display:flex;align-items:center;gap:6px;">
         <button type="button" id="add-lib-sport-btn" class="btn btn-primary btn-sm">+ Nuevo</button>
-        <button type="button" id="open-settings-btn" class="icon-btn" aria-label="Ajustes">⚙️</button>
       </div>
     </div>
 
@@ -1942,7 +2190,6 @@ function renderEvolutionTab() {
         <p class="screen-subtitle">Check-in bisemanal de peso y medidas</p>
       </div>
       <div style="display:flex;align-items:center;gap:6px;">
-        <button type="button" id="open-settings-btn" class="icon-btn" aria-label="Ajustes">⚙️</button>
       </div>
     </div>
 
@@ -2125,7 +2372,6 @@ function renderAssistantTab(profile) {
       </div>
       <div style="display:flex;align-items:center;gap:6px;">
         ${hasMessages ? `<button type="button" id="clear-chat-btn" class="btn-danger-ghost">Nueva charla</button>` : ""}
-        <button type="button" id="open-settings-btn" class="icon-btn" aria-label="Ajustes">⚙️</button>
       </div>
     </div>
 
@@ -2431,6 +2677,32 @@ function attachMainListeners(profile, latestCheckIn, plan) {
       });
     });
   } else if (state.tab === "foods") {
+    document.getElementById("toggle-foods-library-btn")?.addEventListener("click", () => {
+      state.foodsLibraryExpanded = !state.foodsLibraryExpanded;
+      render();
+    });
+
+    document.getElementById("add-meal-template-btn")?.addEventListener("click", () => {
+      openMealTemplateEditorSheet(null);
+    });
+    document.getElementById("empty-add-meal-btn")?.addEventListener("click", () => {
+      openMealTemplateEditorSheet(null);
+    });
+
+    document.querySelectorAll("button[data-edit-meal-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const meal = Storage.getMealLibrary().find((m) => m.id === btn.dataset.editMealId);
+        if (meal) openMealTemplateEditorSheet(meal);
+      });
+    });
+
+    document.querySelectorAll("button[data-delete-meal-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        Storage.deleteMealFromLibrary(btn.dataset.deleteMealId);
+        render();
+      });
+    });
+
     document.getElementById("add-lib-food-btn")?.addEventListener("click", () => {
       openFoodLibraryEditorSheet(null);
     });
@@ -2641,6 +2913,7 @@ function render() {
 
   const selectedPlan = getPlanForDateKey(state.selectedDateKey);
   const todayPlan = getPlanForDateKey(getDateKey(new Date()));
+  appHeaderEl.classList.remove("hidden");
   tabBarEl.classList.remove("hidden");
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tab === state.tab);
@@ -2682,6 +2955,7 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
   });
 });
 
+headerSettingsBtnEl?.addEventListener("click", openSettingsSheet);
 sheetCloseEl.addEventListener("click", closeSheet);
 sheetBackdropEl.addEventListener("click", (e) => {
   if (e.target === sheetBackdropEl) closeSheet();
@@ -2823,6 +3097,9 @@ function initCloudSync() {
   "saveFoodToLibrary",
   "updateFoodInLibrary",
   "deleteFoodFromLibrary",
+  "saveMealToLibrary",
+  "updateMealInLibrary",
+  "deleteMealFromLibrary",
   "saveSportToLibrary",
   "updateSportInLibrary",
   "deleteSportFromLibrary",

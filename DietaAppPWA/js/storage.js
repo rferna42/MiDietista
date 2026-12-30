@@ -8,6 +8,7 @@ const KEYS = Object.freeze({
   SETTINGS: "midietista_settings_v1",
   CHAT_HISTORY: "midietista_chat_history_v1",
   FOOD_LIBRARY: "midietista_food_library_v1",
+  MEAL_LIBRARY: "midietista_meal_library_v1",
   SPORT_LIBRARY: "midietista_sport_library_v1",
 });
 
@@ -206,6 +207,64 @@ export const Storage = {
     writeJSON(KEYS.SPORT_LIBRARY, list);
   },
 
+  getMealLibrary() {
+    return readJSON(KEYS.MEAL_LIBRARY, []);
+  },
+
+  saveMealToLibrary(meal) {
+    const name = String(meal.name || "").trim();
+    if (!name || !Array.isArray(meal.items) || !meal.items.length) return;
+    const round1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
+    const items = meal.items.map((it) => {
+      const qty = Math.max(0.1, Number(it.qty) || 1);
+      const proteinG = round1(it.proteinG);
+      const carbsG = round1(it.carbsG);
+      const fatsG = round1(it.fatsG);
+      const calories =
+        Math.round(Number(it.calories)) ||
+        Math.round(proteinG * 4 + carbsG * 4 + fatsG * 9);
+      return {
+        name: String(it.name || "").trim(),
+        amount: String(it.amount || "").trim(),
+        qty,
+        proteinG,
+        carbsG,
+        fatsG,
+        calories,
+      };
+    });
+    const totalProteinG = round1(items.reduce((s, it) => s + it.proteinG * it.qty, 0));
+    const totalCarbsG = round1(items.reduce((s, it) => s + it.carbsG * it.qty, 0));
+    const totalFatsG = round1(items.reduce((s, it) => s + it.fatsG * it.qty, 0));
+    const totalCalories = Math.round(items.reduce((s, it) => s + it.calories * it.qty, 0));
+    const id =
+      meal.id ||
+      (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `meal-${Date.now()}-${Math.random().toString(16).slice(2)}`);
+
+    const list = this.getMealLibrary().filter((m) => m.id !== id);
+    list.unshift({
+      id,
+      name,
+      items,
+      totalCalories,
+      totalProteinG,
+      totalCarbsG,
+      totalFatsG,
+    });
+    writeJSON(KEYS.MEAL_LIBRARY, list.slice(0, 80));
+  },
+
+  updateMealInLibrary(id, meal) {
+    this.saveMealToLibrary({ ...meal, id });
+  },
+
+  deleteMealFromLibrary(id) {
+    const list = this.getMealLibrary().filter((m) => m.id !== id);
+    writeJSON(KEYS.MEAL_LIBRARY, list);
+  },
+
   exportSnapshot() {
     return {
       profile: readJSON(KEYS.PROFILE, null),
@@ -213,6 +272,7 @@ export const Storage = {
       dailyPlans: readJSON(KEYS.DAILY_PLANS, {}),
       customBaseCalories: readJSON(KEYS.CUSTOM_BASE_CALORIES, null),
       foodLibrary: readJSON(KEYS.FOOD_LIBRARY, []),
+      mealLibrary: readJSON(KEYS.MEAL_LIBRARY, []),
       sportLibrary: readJSON(KEYS.SPORT_LIBRARY, null),
       chatHistory: readJSON(KEYS.CHAT_HISTORY, []),
     };
@@ -230,6 +290,9 @@ export const Storage = {
     }
     if (Array.isArray(data.foodLibrary)) {
       writeJSON(KEYS.FOOD_LIBRARY, data.foodLibrary);
+    }
+    if (Array.isArray(data.mealLibrary)) {
+      writeJSON(KEYS.MEAL_LIBRARY, data.mealLibrary);
     }
     if (Array.isArray(data.sportLibrary)) {
       writeJSON(KEYS.SPORT_LIBRARY, data.sportLibrary);
