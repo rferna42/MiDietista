@@ -1061,22 +1061,33 @@ body {
   margin-bottom: 6px;
 }
 
-.logged-foods-toggle {
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--primary-dark);
-  padding: 2px 0;
+.meal-card-toggle {
+  width: 100%;
+  padding: 0;
 }
 
-.logged-foods-summary-right {
+.meal-card-toggle h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.meal-card-body {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.meal-done-dot {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-
-.logged-foods-list {
-  margin-top: 8px;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
 }
 
 .logged-food-item {

@@ -67,7 +67,7 @@ const state = {
   foodsLibraryExpanded: false,
   mealsLibraryExpanded: false,
   sportsLibraryExpanded: false,
-  expandedLoggedMeals: {},
+  expandedMeals: {},
   onboardingStep: 1,
   onboardingError: "",
   onboardingDraft: {
@@ -1345,35 +1345,26 @@ function renderTodayTab(profile, plan, dateKey) {
             ? `Faltan ${Math.abs(kcalDiff)} kcal`
             : "En objetivo"
         : "";
-      const isLoggedExpanded = Boolean(state.expandedLoggedMeals[meal.id]);
+      const isMealExpanded = Boolean(state.expandedMeals[meal.id]);
       const loggedHtml = hasLogged
         ? `
         <div class="logged-foods">
-          <button type="button" class="collapsible-header logged-foods-toggle" data-toggle-logged-meal="${escapeHtml(meal.id)}" aria-expanded="${isLoggedExpanded}">
+          <div class="logged-foods-header">
             <span>Registrado (${meal.loggedFoods.length}) · ${escapeHtml(diffLabel)}</span>
-            <span class="logged-foods-summary-right">
-              <span>${logged.calories} / ${mealTargetKcal} kcal</span>
-              <span class="collapsible-chevron">${isLoggedExpanded ? "▾" : "▸"}</span>
-            </span>
-          </button>
-          ${
-            isLoggedExpanded
-              ? `<div class="logged-foods-list">
-                ${meal.loggedFoods
-                  .map(
-                    (f) => `
-                  <div class="logged-food-item">
-                    <div>
-                      <strong>${escapeHtml(f.name)}</strong>${f.amount ? ` · ${escapeHtml(f.amount)}` : ""}
-                      <span class="logged-food-meta">${f.calories} kcal · Prot ${formatMacroNum(f.proteinG)}g · Carb ${formatMacroNum(f.carbsG)}g · Gras ${formatMacroNum(f.fatsG)}g</span>
-                    </div>
-                    <button type="button" class="logged-food-del" data-del-meal-id="${escapeHtml(meal.id)}" data-del-food-id="${escapeHtml(f.id)}" aria-label="Eliminar alimento">×</button>
-                  </div>`
-                  )
-                  .join("")}
-              </div>`
-              : ""
-          }
+            <span>${logged.calories} / ${mealTargetKcal} kcal</span>
+          </div>
+          ${meal.loggedFoods
+            .map(
+              (f) => `
+            <div class="logged-food-item">
+              <div>
+                <strong>${escapeHtml(f.name)}</strong>${f.amount ? ` · ${escapeHtml(f.amount)}` : ""}
+                <span class="logged-food-meta">${f.calories} kcal · Prot ${formatMacroNum(f.proteinG)}g · Carb ${formatMacroNum(f.carbsG)}g · Gras ${formatMacroNum(f.fatsG)}g</span>
+              </div>
+              <button type="button" class="logged-food-del" data-del-meal-id="${escapeHtml(meal.id)}" data-del-food-id="${escapeHtml(f.id)}" aria-label="Eliminar alimento">×</button>
+            </div>`
+            )
+            .join("")}
         </div>
       `
         : "";
@@ -1384,68 +1375,78 @@ function renderTodayTab(profile, plan, dateKey) {
 
       return `
       <article class="card meal-card ${meal.isCompleted ? "completed" : ""}">
-        <div class="card-title-row">
-          <h3>${MEAL_LABELS[meal.type]}</h3>
-          <div class="meal-header-badges">
+        <button type="button" class="collapsible-header meal-card-toggle" data-toggle-meal-id="${escapeHtml(meal.id)}" aria-expanded="${isMealExpanded}">
+          <span class="collapsible-title">
+            <h3>${MEAL_LABELS[meal.type]}</h3>
+            ${meal.isCompleted ? `<span class="meal-done-dot" aria-label="Realizada">✓</span>` : ""}
+          </span>
+          <span class="meal-header-badges">
             <span class="badge ${isOver ? "badge-danger" : "badge-warm"}">
               ${hasLogged ? `${logged.calories} / ${mealTargetKcal} kcal` : `~${mealTargetKcal} kcal`}
             </span>
-            ${meal.targetVeggiesG > 0 ? `<span class="badge">~${meal.targetVeggiesG}g verdura</span>` : ""}
-          </div>
-        </div>
-        <div class="meal-macro-list">
-          <div class="meal-macro-row macro-protein">
-            <div class="meal-macro-head">
-              <span>Proteínas</span>
-              <strong>${hasLogged ? `${formatMacroNum(logged.proteinG)} / ${meal.targetProteinG} g` : `${meal.targetProteinG} g`}</strong>
+            <span class="collapsible-chevron">${isMealExpanded ? "▾" : "▸"}</span>
+          </span>
+        </button>
+        ${
+          isMealExpanded
+            ? `
+        <div class="meal-card-body">
+          <div class="meal-macro-list">
+            <div class="meal-macro-row macro-protein">
+              <div class="meal-macro-head">
+                <span>Proteínas</span>
+                <strong>${hasLogged ? `${formatMacroNum(logged.proteinG)} / ${meal.targetProteinG} g` : `${meal.targetProteinG} g`}</strong>
+              </div>
+              ${hasLogged ? `<div class="mini-progress-track"><div class="mini-progress-fill fill-protein" style="width:${pPct}%"></div></div>` : ""}
+              ${eq.protein ? `<div class="meal-macro-hint">${escapeHtml(eq.protein)}</div>` : ""}
             </div>
-            ${hasLogged ? `<div class="mini-progress-track"><div class="mini-progress-fill fill-protein" style="width:${pPct}%"></div></div>` : ""}
-            ${eq.protein ? `<div class="meal-macro-hint">${escapeHtml(eq.protein)}</div>` : ""}
-          </div>
-          <div class="meal-macro-row macro-carbs">
-            <div class="meal-macro-head">
-              <span>Carbos</span>
-              <strong>${hasLogged ? `${formatMacroNum(logged.carbsG)} / ${meal.targetCarbsG} g` : `${meal.targetCarbsG} g`}</strong>
+            <div class="meal-macro-row macro-carbs">
+              <div class="meal-macro-head">
+                <span>Carbos</span>
+                <strong>${hasLogged ? `${formatMacroNum(logged.carbsG)} / ${meal.targetCarbsG} g` : `${meal.targetCarbsG} g`}</strong>
+              </div>
+              ${hasLogged ? `<div class="mini-progress-track"><div class="mini-progress-fill fill-carbs" style="width:${cPct}%"></div></div>` : ""}
+              ${eq.carbs ? `<div class="meal-macro-hint">${escapeHtml(eq.carbs)}</div>` : ""}
             </div>
-            ${hasLogged ? `<div class="mini-progress-track"><div class="mini-progress-fill fill-carbs" style="width:${cPct}%"></div></div>` : ""}
-            ${eq.carbs ? `<div class="meal-macro-hint">${escapeHtml(eq.carbs)}</div>` : ""}
-          </div>
-          <div class="meal-macro-row macro-fats">
-            <div class="meal-macro-head">
-              <span>Grasas</span>
-              <strong>${hasLogged ? `${formatMacroNum(logged.fatsG)} / ${meal.targetFatsG} g` : `${meal.targetFatsG} g`}</strong>
+            <div class="meal-macro-row macro-fats">
+              <div class="meal-macro-head">
+                <span>Grasas</span>
+                <strong>${hasLogged ? `${formatMacroNum(logged.fatsG)} / ${meal.targetFatsG} g` : `${meal.targetFatsG} g`}</strong>
+              </div>
+              ${hasLogged ? `<div class="mini-progress-track"><div class="mini-progress-fill fill-fats" style="width:${fPct}%"></div></div>` : ""}
+              ${eq.fats ? `<div class="meal-macro-hint">${escapeHtml(eq.fats)}</div>` : ""}
             </div>
-            ${hasLogged ? `<div class="mini-progress-track"><div class="mini-progress-fill fill-fats" style="width:${fPct}%"></div></div>` : ""}
-            ${eq.fats ? `<div class="meal-macro-hint">${escapeHtml(eq.fats)}</div>` : ""}
+            ${
+              eq.produce
+                ? `
+            <div class="meal-macro-row macro-produce">
+              <div class="meal-macro-head">
+                <span>${eq.produce.label === "Verdura" ? "🥦 Verdura" : "🍎 Fruta"}</span>
+                <strong>${escapeHtml(eq.produce.amount)}</strong>
+              </div>
+              <div class="meal-macro-hint">${escapeHtml(eq.produce.hint)}</div>
+            </div>`
+                : ""
+            }
           </div>
-          ${
-            eq.produce
-              ? `
-          <div class="meal-macro-row macro-produce">
-            <div class="meal-macro-head">
-              <span>${eq.produce.label === "Verdura" ? "🥦 Verdura" : "🍎 Fruta"}</span>
-              <strong>${escapeHtml(eq.produce.amount)}</strong>
+          ${loggedHtml}
+          <div class="meal-actions">
+            <label class="check-label">
+              <input type="checkbox" data-meal-id="${escapeHtml(meal.id)}" ${meal.isCompleted ? "checked" : ""}>
+              Realizada
+            </label>
+            <div class="meal-action-buttons">
+              <button type="button" class="btn btn-primary btn-sm" data-log-meal-id="${escapeHtml(meal.id)}">
+                + Alimento
+              </button>
+              <button type="button" class="btn btn-warm-outline btn-sm" data-suggest-meal-id="${escapeHtml(meal.id)}">
+                ${meal.lastSuggestedRecipeJSON ? "Ver idea" : "Sugerir idea"}
+              </button>
             </div>
-            <div class="meal-macro-hint">${escapeHtml(eq.produce.hint)}</div>
-          </div>`
-              : ""
-          }
-        </div>
-        ${loggedHtml}
-        <div class="meal-actions">
-          <label class="check-label">
-            <input type="checkbox" data-meal-id="${escapeHtml(meal.id)}" ${meal.isCompleted ? "checked" : ""}>
-            Realizada
-          </label>
-          <div class="meal-action-buttons">
-            <button type="button" class="btn btn-primary btn-sm" data-log-meal-id="${escapeHtml(meal.id)}">
-              + Alimento
-            </button>
-            <button type="button" class="btn btn-warm-outline btn-sm" data-suggest-meal-id="${escapeHtml(meal.id)}">
-              ${meal.lastSuggestedRecipeJSON ? "Ver idea" : "Sugerir idea"}
-            </button>
           </div>
-        </div>
+        </div>`
+            : ""
+        }
       </article>
     `;
     })
@@ -2616,11 +2617,11 @@ function attachMainListeners(profile, latestCheckIn, plan) {
       });
     });
 
-    document.querySelectorAll("button[data-toggle-logged-meal]").forEach((btn) => {
+    document.querySelectorAll("button[data-toggle-meal-id]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const mealId = btn.dataset.toggleLoggedMeal;
+        const mealId = btn.dataset.toggleMealId;
         if (!mealId) return;
-        state.expandedLoggedMeals[mealId] = !state.expandedLoggedMeals[mealId];
+        state.expandedMeals[mealId] = !state.expandedMeals[mealId];
         render();
       });
     });
