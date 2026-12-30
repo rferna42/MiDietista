@@ -1958,6 +1958,80 @@ function renderEvolutionTab() {
   `;
 }
 
+function formatInlineMarkdown(escapedLine) {
+  return escapedLine
+    .replace(/`([^`]+)`/g, '<code class="chat-md-code">$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/__([^_]+)__/g, "<strong>$1</strong>")
+    .replace(/(^|[^\*])\*([^\s*][^*]*?)\*(?!\*)/g, "$1<em>$2</em>");
+}
+
+function formatAssistantMessage(rawText) {
+  const escaped = escapeHtml(rawText).replace(/\r\n/g, "\n");
+  const lines = escaped.split("\n");
+  const blocks = [];
+  let listType = null; // "ul" | "ol" | null
+  let listItems = [];
+  let paraLines = [];
+
+  const flushPara = () => {
+    if (!paraLines.length) return;
+    blocks.push(`<p class="chat-md-p">${paraLines.map(formatInlineMarkdown).join("<br>")}</p>`);
+    paraLines = [];
+  };
+
+  const flushList = () => {
+    if (!listItems.length || !listType) return;
+    blocks.push(
+      `<${listType} class="chat-md-list">${listItems.map((item) => `<li>${formatInlineMarkdown(item)}</li>`).join("")}</${listType}>`
+    );
+    listItems = [];
+    listType = null;
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      flushPara();
+      flushList();
+      continue;
+    }
+
+    const headingMatch = line.match(/^#{1,4}\s+(.*)$/);
+    if (headingMatch) {
+      flushPara();
+      flushList();
+      blocks.push(`<h4 class="chat-md-h">${formatInlineMarkdown(headingMatch[1])}</h4>`);
+      continue;
+    }
+
+    const ulMatch = line.match(/^[-*•]\s+(.*)$/);
+    if (ulMatch) {
+      flushPara();
+      if (listType && listType !== "ul") flushList();
+      listType = "ul";
+      listItems.push(ulMatch[1]);
+      continue;
+    }
+
+    const olMatch = line.match(/^\d+[.)]\s+(.*)$/);
+    if (olMatch) {
+      flushPara();
+      if (listType && listType !== "ol") flushList();
+      listType = "ol";
+      listItems.push(olMatch[1]);
+      continue;
+    }
+
+    flushList();
+    paraLines.push(line);
+  }
+
+  flushPara();
+  flushList();
+  return blocks.join("");
+}
+
 function renderAssistantTab(profile) {
   const hasMessages = state.chatMessages.length > 0;
   const greetingName = profile.name ? `, ${escapeHtml(profile.name)}` : "";
@@ -1977,10 +2051,12 @@ function renderAssistantTab(profile) {
   `;
 
   const bubbles = state.chatMessages
-    .map(
-      (msg) =>
-        `<div class="chat-bubble ${msg.role}">${escapeHtml(msg.text)}</div>`
-    )
+    .map((msg) => {
+      if (msg.role === "assistant") {
+        return `<div class="chat-bubble assistant">${formatAssistantMessage(msg.text)}</div>`;
+      }
+      return `<div class="chat-bubble user">${escapeHtml(msg.text)}</div>`;
+    })
     .join("");
 
   const typingBubble = state.chatSending
