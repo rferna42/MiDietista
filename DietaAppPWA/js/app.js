@@ -1406,6 +1406,18 @@ function renderTodayTab(profile, plan, dateKey) {
             ${hasLogged ? `<div class="mini-progress-track"><div class="mini-progress-fill fill-fats" style="width:${fPct}%"></div></div>` : ""}
             ${eq.fats ? `<div class="meal-macro-hint">${escapeHtml(eq.fats)}</div>` : ""}
           </div>
+          ${
+            eq.produce
+              ? `
+          <div class="meal-macro-row macro-produce">
+            <div class="meal-macro-head">
+              <span>${eq.produce.label === "Verdura" ? "🥦 Verdura" : "🍎 Fruta"}</span>
+              <strong>${escapeHtml(eq.produce.amount)}</strong>
+            </div>
+            <div class="meal-macro-hint">${escapeHtml(eq.produce.hint)}</div>
+          </div>`
+              : ""
+          }
         </div>
         ${loggedHtml}
         <div class="meal-actions">
@@ -2494,6 +2506,9 @@ function openDietContextSheet(profile, latestCheckIn, plan) {
       <p class="screen-subtitle" style="margin:0;">
         Desayuno <strong>20%</strong> · Almuerzo <strong>10%</strong> · Comida <strong>35%</strong> · Merienda <strong>10%</strong> · Cena <strong>25%</strong>.
         Las comidas principales (Comida y Cena) priorizan un mínimo de <strong>30 g de proteína</strong>.
+      </p>
+      <p class="screen-subtitle" style="margin:6px 0 0;">
+        <strong>Verdura y fruta diaria:</strong> incluye ~<strong>400 g de verdura</strong> (Comida y Cena) y <strong>2–3 piezas de fruta</strong> (Desayuno, Almuerzo y Merienda).
       </p>
     </div>
 

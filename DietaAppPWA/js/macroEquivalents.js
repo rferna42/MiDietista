@@ -195,10 +195,48 @@ function pickExamples(options, mealType, grams, allergies, maxItems = 2) {
   return `Ej: ${selected.map((opt) => formatAmount(grams, opt)).join(" o ")}`;
 }
 
+function getProduceSuggestion(meal) {
+  switch (meal.type) {
+    case MealType.BREAKFAST:
+      return {
+        label: "Fruta",
+        amount: "1 pieza (~150 g)",
+        hint: "Ej: plátano, manzana, kiwi o un bol de frutos rojos",
+      };
+    case MealType.MID_MORNING_SNACK:
+      return {
+        label: "Fruta",
+        amount: "1 pieza (~150 g)",
+        hint: "Ej: manzana, pera, naranja o 2 mandarinas",
+      };
+    case MealType.LUNCH:
+      return {
+        label: "Verdura",
+        amount: `~${meal.targetVeggiesG || 200} g`,
+        hint: "Ej: ensalada variada, brócoli, judías verdes o calabacín",
+      };
+    case MealType.AFTERNOON_SNACK:
+      return {
+        label: "Fruta",
+        amount: "1 pieza (~150 g)",
+        hint: "Ej: pera, plátano, fresas o melocotón",
+      };
+    case MealType.DINNER:
+      return {
+        label: "Verdura",
+        amount: `~${meal.targetVeggiesG || 200} g`,
+        hint: "Ej: crema de verduras, espinacas, espárragos o pimientos",
+      };
+    default:
+      return null;
+  }
+}
+
 export function getMealMacroEquivalents(meal, allergies = []) {
   return {
     protein: pickExamples(PROTEIN_OPTIONS, meal.type, meal.targetProteinG, allergies, 2),
     carbs: pickExamples(CARB_OPTIONS, meal.type, meal.targetCarbsG, allergies, 2),
     fats: pickExamples(FAT_OPTIONS, meal.type, meal.targetFatsG, allergies, 2),
+    produce: getProduceSuggestion(meal),
   };
 }

@@ -259,6 +259,11 @@ body {
   background: var(--honey-soft) !important;
 }
 
+.macro-produce {
+  background: #edf5ea !important;
+  border: 1px dashed rgba(46, 90, 68, 0.22);
+}
+
 .mini-progress-track {
   width: 100%;
   height: 5px;
