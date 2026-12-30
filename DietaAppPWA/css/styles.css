@@ -1061,6 +1061,24 @@ body {
   margin-bottom: 6px;
 }
 
+.logged-foods-toggle {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--primary-dark);
+  padding: 2px 0;
+}
+
+.logged-foods-summary-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.logged-foods-list {
+  margin-top: 8px;
+}
+
 .logged-food-item {
   display: flex;
   justify-content: space-between;

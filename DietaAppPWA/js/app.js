@@ -67,6 +67,7 @@ const state = {
   foodsLibraryExpanded: false,
   mealsLibraryExpanded: false,
   sportsLibraryExpanded: false,
+  expandedLoggedMeals: {},
   onboardingStep: 1,
   onboardingError: "",
   onboardingDraft: {
@@ -1344,25 +1345,35 @@ function renderTodayTab(profile, plan, dateKey) {
             ? `Faltan ${Math.abs(kcalDiff)} kcal`
             : "En objetivo"
         : "";
+      const isLoggedExpanded = Boolean(state.expandedLoggedMeals[meal.id]);
       const loggedHtml = hasLogged
         ? `
         <div class="logged-foods">
-          <div class="logged-foods-header">
-            <span>Registrado · ${escapeHtml(diffLabel)}</span>
-            <span>${logged.calories} / ${mealTargetKcal} kcal</span>
-          </div>
-          ${meal.loggedFoods
-            .map(
-              (f) => `
-            <div class="logged-food-item">
-              <div>
-                <strong>${escapeHtml(f.name)}</strong>${f.amount ? ` · ${escapeHtml(f.amount)}` : ""}
-                <span class="logged-food-meta">${f.calories} kcal · Prot ${formatMacroNum(f.proteinG)}g · Carb ${formatMacroNum(f.carbsG)}g · Gras ${formatMacroNum(f.fatsG)}g</span>
-              </div>
-              <button type="button" class="logged-food-del" data-del-meal-id="${escapeHtml(meal.id)}" data-del-food-id="${escapeHtml(f.id)}" aria-label="Eliminar alimento">×</button>
-            </div>`
-            )
-            .join("")}
+          <button type="button" class="collapsible-header logged-foods-toggle" data-toggle-logged-meal="${escapeHtml(meal.id)}" aria-expanded="${isLoggedExpanded}">
+            <span>Registrado (${meal.loggedFoods.length}) · ${escapeHtml(diffLabel)}</span>
+            <span class="logged-foods-summary-right">
+              <span>${logged.calories} / ${mealTargetKcal} kcal</span>
+              <span class="collapsible-chevron">${isLoggedExpanded ? "▾" : "▸"}</span>
+            </span>
+          </button>
+          ${
+            isLoggedExpanded
+              ? `<div class="logged-foods-list">
+                ${meal.loggedFoods
+                  .map(
+                    (f) => `
+                  <div class="logged-food-item">
+                    <div>
+                      <strong>${escapeHtml(f.name)}</strong>${f.amount ? ` · ${escapeHtml(f.amount)}` : ""}
+                      <span class="logged-food-meta">${f.calories} kcal · Prot ${formatMacroNum(f.proteinG)}g · Carb ${formatMacroNum(f.carbsG)}g · Gras ${formatMacroNum(f.fatsG)}g</span>
+                    </div>
+                    <button type="button" class="logged-food-del" data-del-meal-id="${escapeHtml(meal.id)}" data-del-food-id="${escapeHtml(f.id)}" aria-label="Eliminar alimento">×</button>
+                  </div>`
+                  )
+                  .join("")}
+              </div>`
+              : ""
+          }
         </div>
       `
         : "";
@@ -2602,6 +2613,15 @@ function attachMainListeners(profile, latestCheckIn, plan) {
       btn.addEventListener("click", () => {
         const meal = plan.meals.find((m) => m.id === btn.dataset.logMealId);
         if (meal) openLogFoodSheet(meal, plan);
+      });
+    });
+
+    document.querySelectorAll("button[data-toggle-logged-meal]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mealId = btn.dataset.toggleLoggedMeal;
+        if (!mealId) return;
+        state.expandedLoggedMeals[mealId] = !state.expandedLoggedMeals[mealId];
+        render();
       });
     });
 
