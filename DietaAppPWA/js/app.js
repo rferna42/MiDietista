@@ -1470,6 +1470,27 @@ function renderTodayTab(profile, plan, dateKey) {
       }
     </section>
 
+    <section class="card water-card">
+      <div class="card-title-row" style="margin-bottom:2px;">
+        <h3>💧 ${isToday ? "Agua de hoy" : "Agua del día"}</h3>
+        <span class="badge water-badge">${(plan.waterGlasses || 0) * 250} / 2000 ml</span>
+      </div>
+      <div class="water-glasses-row" role="group" aria-label="Vasos de agua de 250 ml">
+        ${Array.from({ length: 8 }, (_, idx) => {
+          const glassNum = idx + 1;
+          const filled = glassNum <= (plan.waterGlasses || 0);
+          return `<button type="button" class="water-glass-btn ${filled ? "filled" : ""}" data-water-glass="${glassNum}" aria-label="${glassNum} vaso${glassNum === 1 ? "" : "s"} (${glassNum * 250} ml)"></button>`;
+        }).join("")}
+      </div>
+      <div class="water-controls">
+        <span class="water-hint">${plan.waterGlasses || 0}/8 vasos · 250 ml cada vaso</span>
+        <div class="water-step-btns">
+          <button type="button" id="water-minus-btn" class="btn btn-secondary btn-xs" aria-label="Quitar 250 ml" ${(plan.waterGlasses || 0) <= 0 ? "disabled" : ""}>−250</button>
+          <button type="button" id="water-plus-btn" class="btn btn-primary btn-xs" aria-label="Añadir 250 ml">+250 ml</button>
+        </div>
+      </div>
+    </section>
+
     ${mealCards}
   `;
 }
