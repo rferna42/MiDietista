@@ -44,10 +44,12 @@ const WEEK_DAYS = [
   { id: 7, label: "D" },
 ];
 
-const DEFAULT_WELCOME_MESSAGE = {
-  role: "assistant",
-  text: "Hola, soy tu asistente de MiDietista. Configura tu API key o proxy de Gemini en Ajustes (⚙️) para recibir respuestas personalizadas con tu contexto diario.",
-};
+const DEFAULT_CHAT_SUGGESTIONS = [
+  "¿Qué te parece lo que he comido hoy?",
+  "¿Qué puedo cenar con las kcal que me quedan?",
+  "¿Cómo alcanzo mi objetivo de proteínas?",
+  "Dame un snack ligero y rápido",
+];
 
 const appEl = document.getElementById("app");
 const tabBarEl = document.getElementById("tab-bar");
@@ -86,7 +88,14 @@ const state = {
   chatError: "",
   chatMessages: (() => {
     const saved = Storage.getChatHistory();
-    return saved.length ? saved : [DEFAULT_WELCOME_MESSAGE];
+    return saved.filter(
+      (m) =>
+        !(
+          m.role === "assistant" &&
+          typeof m.text === "string" &&
+          (m.text.includes("API key") || m.text.includes("proxy de Gemini"))
+        )
+    );
   })(),
   cloudUser: null,
   cloudSyncStatus: "local", // "local" | "syncing" | "synced" | "error"
@@ -1949,8 +1958,24 @@ function renderEvolutionTab() {
   `;
 }
 
-function renderAssistantTab(profile, latestCheckIn, plan) {
-  const configured = GeminiService.isConfigured(Storage.getSettings());
+function renderAssistantTab(profile) {
+  const hasMessages = state.chatMessages.length > 0;
+  const greetingName = profile.name ? `, ${escapeHtml(profile.name)}` : "";
+
+  const welcomeHtml = `
+    <div class="assistant-hero">
+      <div class="assistant-avatar" aria-hidden="true">🌿</div>
+      <h2>¡Hola${greetingName}!</h2>
+      <p>Soy tu asistente de nutrición. Pregúntame qué te parece lo que has comido hoy, ideas para tu próxima comida o cómo ajustar tus macros.</p>
+      <div class="assistant-chips">
+        ${DEFAULT_CHAT_SUGGESTIONS.map(
+          (q) =>
+            `<button type="button" class="assistant-chip" data-chat-suggestion="${escapeHtml(q)}">${escapeHtml(q)}</button>`
+        ).join("")}
+      </div>
+    </div>
+  `;
+
   const bubbles = state.chatMessages
     .map(
       (msg) =>
@@ -1958,27 +1983,27 @@ function renderAssistantTab(profile, latestCheckIn, plan) {
     )
     .join("");
 
+  const typingBubble = state.chatSending
+    ? `<div class="chat-bubble assistant typing">Pensando…</div>`
+    : "";
+
   return `
     <div class="screen-header">
       <div>
         <h1>Asistente</h1>
-        <p class="screen-subtitle">${configured ? "Gemini conectado" : "Configura Gemini en Ajustes"}</p>
+        <p class="screen-subtitle">Tu apoyo nutricional diario</p>
       </div>
       <div style="display:flex;align-items:center;gap:6px;">
-        <button type="button" id="clear-chat-btn" class="btn-danger-ghost">Limpiar</button>
+        ${hasMessages ? `<button type="button" id="clear-chat-btn" class="btn-danger-ghost">Nueva charla</button>` : ""}
         <button type="button" id="open-settings-btn" class="icon-btn" aria-label="Ajustes">⚙️</button>
       </div>
     </div>
 
-    <section class="card">
-      <details style="margin-bottom:10px;">
-        <summary style="cursor:pointer;font-size:0.85rem;font-weight:600;color:var(--muted);">Ver contexto inyectado</summary>
-        <div class="code-preview">${escapeHtml(GeminiService.buildChatSystemInstruction({ profile, latestCheckIn, plan }))}</div>
-      </details>
-      <div id="chat-messages" class="chat-messages">${bubbles}</div>
+    <section class="card assistant-card">
+      ${hasMessages ? `<div id="chat-messages" class="chat-messages">${bubbles}${typingBubble}</div>` : welcomeHtml}
       ${state.chatError ? `<p class="error-msg" style="margin-bottom:8px;">${escapeHtml(state.chatError)}</p>` : ""}
       <form id="chat-form" class="chat-form">
-        <input id="chat-input" type="text" placeholder="Escribe una duda nutricional..." autocomplete="off" ${state.chatSending ? "disabled" : ""} required>
+        <input id="chat-input" type="text" placeholder="¿Qué duda tienes hoy?" autocomplete="off" ${state.chatSending ? "disabled" : ""} required>
         <button type="submit" class="btn btn-primary" ${state.chatSending ? "disabled" : ""}>${state.chatSending ? "…" : "Enviar"}</button>
       </form>
     </section>
@@ -2192,7 +2217,7 @@ function attachMainListeners(profile, latestCheckIn, plan) {
       state.view = "welcome";
       state.onboardingStep = 1;
       state.showCheckInForm = false;
-      state.chatMessages = [DEFAULT_WELCOME_MESSAGE];
+      state.chatMessages = [];
       render();
     });
 
@@ -2256,18 +2281,17 @@ function attachMainListeners(profile, latestCheckIn, plan) {
     const chatForm = document.getElementById("chat-form");
     const chatInput = document.getElementById("chat-input");
     const messagesEl = document.getElementById("chat-messages");
-    messagesEl.scrollTop = messagesEl.scrollHeight;
+    if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight;
 
     document.getElementById("clear-chat-btn")?.addEventListener("click", () => {
-      state.chatMessages = [DEFAULT_WELCOME_MESSAGE];
+      state.chatMessages = [];
       state.chatError = "";
       Storage.saveChatHistory([]);
       render();
     });
 
-    chatForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const text = chatInput.value.trim();
+    const submitQuestion = async (rawText) => {
+      const text = String(rawText || "").trim();
       if (!text || state.chatSending) return;
 
       state.chatError = "";
@@ -2278,7 +2302,7 @@ function attachMainListeners(profile, latestCheckIn, plan) {
       if (!GeminiService.isConfigured(settings)) {
         state.chatMessages.push({
           role: "assistant",
-          text: "Para responder en vivo necesito tu API key o URL de proxy de Gemini. Pulsa ⚙️ arriba para configurarlo.",
+          text: "El asistente no está activado todavía. Puedes activarlo desde Ajustes (⚙️).",
         });
         Storage.saveChatHistory(state.chatMessages);
         render();
@@ -2304,6 +2328,17 @@ function attachMainListeners(profile, latestCheckIn, plan) {
         state.chatSending = false;
         render();
       }
+    };
+
+    document.querySelectorAll("button[data-chat-suggestion]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        submitQuestion(btn.dataset.chatSuggestion);
+      });
+    });
+
+    chatForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      submitQuestion(chatInput.value);
     });
   }
 }
