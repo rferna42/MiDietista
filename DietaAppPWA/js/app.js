@@ -1409,6 +1409,9 @@ function renderTodayTab(profile, plan, dateKey) {
             <div class="mini-progress-track"><div class="mini-progress-fill fill-fats" style="width:${dailyFPct}%"></div></div>
           </div>
         </div>
+        <button type="button" id="open-diet-context-btn" class="context-link-btn">
+          ℹ️ Ver objetivo y cómo se calcula mi dieta
+        </button>
       </div>
     </section>
 
@@ -2105,8 +2108,128 @@ function renderAssistantTab(profile) {
   `;
 }
 
+function openDietContextSheet(profile, latestCheckIn, plan) {
+  const ageYears = profile.getAge();
+  const bmr = Math.round(
+    NutritionCalculator.calculateBMR({
+      weightKg: latestCheckIn.weightKg,
+      heightCm: profile.heightCm,
+      ageYears,
+      sex: profile.sex,
+    })
+  );
+  const factor = NutritionCalculator.getActivityFactor(profile.activityLevel);
+  const tdee = NutritionCalculator.calculateTDEE({
+    weightKg: latestCheckIn.weightKg,
+    heightCm: profile.heightCm,
+    ageYears,
+    sex: profile.sex,
+    activityLevel: profile.activityLevel,
+  });
+  const formulaBase = NutritionCalculator.calculateTargetCalories({
+    weightKg: latestCheckIn.weightKg,
+    heightCm: profile.heightCm,
+    ageYears,
+    sex: profile.sex,
+    activityLevel: profile.activityLevel,
+    goal: profile.goal,
+    isTrainingDay: false,
+  });
+  const currentBase = Storage.getCustomBaseCalories() ?? formulaBase;
+  const biweeklyDiff = currentBase - formulaBase;
+  const burnedKcal = plan?.getBurnedCalories() || 0;
+  const extraKcal = plan?.isTrainingDay ? Math.max(0, plan.targetCalories - currentBase) : 0;
+
+  const goalDescription =
+    profile.goal === Goal.LOSE_WEIGHT
+      ? "Déficit calórico (~20% por debajo de tu gasto diario) con suelo de seguridad para perder grasa sin pasar hambre."
+      : profile.goal === Goal.GAIN_MUSCLE
+        ? "Superávit ligero (~12% por encima de tu gasto diario) para facilitar la ganancia muscular minimizando grasa."
+        : "Equilibrio calórico (100% de tu gasto diario) para mantener tu peso y composición corporal.";
+
+  openSheet(`
+    <h2 style="margin: 0 0 4px;">Contexto de tu dieta</h2>
+    <p class="screen-subtitle" style="margin-bottom: 12px;">Cómo calculamos tus calorías, macros y reparto diario.</p>
+
+    <div class="ctx-block">
+      <div class="card-title-row" style="margin-bottom:4px;">
+        <strong>Objetivo: ${GOAL_LABELS[profile.goal]}</strong>
+        <span class="badge">${ACTIVITY_LABELS[profile.activityLevel]}</span>
+      </div>
+      <p class="screen-subtitle" style="margin:0;">${goalDescription}</p>
+    </div>
+
+    <div class="ctx-block">
+      <h3 class="sheet-section-title" style="margin-top:0;">De dónde salen tus kcal</h3>
+      <div class="ctx-row">
+        <span>Metabolismo basal (TMB, Mifflin-St Jeor)</span>
+        <strong>${bmr} kcal</strong>
+      </div>
+      <div class="ctx-row">
+        <span>Gasto diario base (×${String(factor).replace(".", ",")})</span>
+        <strong>${tdee} kcal</strong>
+      </div>
+      <div class="ctx-row">
+        <span>Objetivo base (día de descanso)</span>
+        <strong>${formulaBase} kcal</strong>
+      </div>
+      ${
+        biweeklyDiff !== 0
+          ? `<div class="ctx-row">
+              <span>Ajuste por check-ins bisemanales</span>
+              <strong>${biweeklyDiff > 0 ? `+${biweeklyDiff}` : biweeklyDiff} kcal</strong>
+            </div>`
+          : ""
+      }
+      ${
+        plan?.isTrainingDay
+          ? `<div class="ctx-row">
+              <span>Extra por deporte${burnedKcal > 0 ? ` (${plan.loggedWorkouts.length} reg.)` : " (por defecto)"}</span>
+              <strong>+${extraKcal} kcal</strong>
+            </div>`
+          : ""
+      }
+      <div class="ctx-row ctx-total">
+        <span>Objetivo total ${plan ? "de este día" : "base"}</span>
+        <strong>${plan ? plan.targetCalories : currentBase} kcal</strong>
+      </div>
+    </div>
+
+    <div class="ctx-block">
+      <h3 class="sheet-section-title" style="margin-top:0;">Explicación de tus cantidades</h3>
+      <div class="ctx-row">
+        <span><strong>Proteínas</strong> (1,9 g/kg × ${latestCheckIn.weightKg} kg · 4 kcal/g)</span>
+        <strong>${plan ? plan.targetProteinG : Math.round(latestCheckIn.weightKg * 1.9)} g</strong>
+      </div>
+      <div class="ctx-row">
+        <span><strong>Grasas</strong> (25% de kcal base · 9 kcal/g)</span>
+        <strong>${plan ? plan.targetFatsG : Math.round((currentBase * 0.25) / 9)} g</strong>
+      </div>
+      <div class="ctx-row">
+        <span><strong>Carbos</strong> (resto de kcal + extra deporte · 4 kcal/g)</span>
+        <strong>${plan ? plan.targetCarbsG : Math.round(Math.max(0, currentBase - Math.round(latestCheckIn.weightKg * 1.9) * 4 - Math.round((currentBase * 0.25) / 9) * 9) / 4)} g</strong>
+      </div>
+    </div>
+
+    <div class="ctx-block">
+      <h3 class="sheet-section-title" style="margin-top:0;">Reparto en 5 comidas</h3>
+      <p class="screen-subtitle" style="margin:0;">
+        Desayuno <strong>20%</strong> · Almuerzo <strong>10%</strong> · Comida <strong>35%</strong> · Merienda <strong>10%</strong> · Cena <strong>25%</strong>.
+        Las comidas principales (Comida y Cena) priorizan un mínimo de <strong>30 g de proteína</strong>.
+      </p>
+    </div>
+
+    <p class="disclaimer" style="margin-top:8px;">
+      Cada <strong>14 días</strong> evaluamos tu peso y cintura en <em>Evolución</em> para ajustar tus calorías (±100 kcal si te estancas). Valores orientativos: no sustituyen a un profesional sanitario.
+    </p>
+  `);
+}
+
 function attachMainListeners(profile, latestCheckIn, plan) {
   document.getElementById("open-settings-btn")?.addEventListener("click", openSettingsSheet);
+  document.getElementById("open-diet-context-btn")?.addEventListener("click", () => {
+    openDietContextSheet(profile, latestCheckIn, plan);
+  });
 
   if (state.tab === "today") {
     document.getElementById("date-prev-btn")?.addEventListener("click", () => {
