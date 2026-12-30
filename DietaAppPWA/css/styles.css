@@ -820,18 +820,26 @@ body {
   width: 100%;
   max-width: 520px;
   background: var(--surface);
-  border-radius: 20px 20px 0 0;
+  border-radius: 24px 24px 0 0;
   padding: 12px 16px calc(var(--safe-bottom) + 20px);
-  max-height: 82dvh;
+  max-height: 85dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  will-change: transform;
 }
 
 .sheet-handle {
-  width: 40px;
-  height: 4px;
+  width: 44px;
+  height: 5px;
   border-radius: 999px;
-  background: var(--border);
-  margin: 0 auto 14px;
+  background: #cfc6b6;
+  margin: 2px auto 14px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.sheet-handle:active {
+  cursor: grabbing;
 }
 
 .code-preview {

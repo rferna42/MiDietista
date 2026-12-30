@@ -280,13 +280,23 @@ function formatMacroNum(val) {
   return Number.isInteger(num) ? String(num) : num.toFixed(1).replace(".", ",");
 }
 
-function openSheet(html) {
+const sheetModalEl = document.getElementById("sheet-modal");
+
+function openSheet(html, { showCloseButton = true } = {}) {
   sheetContentEl.innerHTML = html;
+  sheetCloseEl.classList.toggle("hidden", !showCloseButton);
+  sheetModalEl.style.transition = "";
+  sheetModalEl.style.transform = "";
+  sheetModalEl.scrollTop = 0;
+  sheetBackdropEl.style.backgroundColor = "";
   sheetBackdropEl.classList.remove("hidden");
   sheetBackdropEl.setAttribute("aria-hidden", "false");
 }
 
 function closeSheet() {
+  sheetModalEl.style.transition = "";
+  sheetModalEl.style.transform = "";
+  sheetBackdropEl.style.backgroundColor = "";
   sheetBackdropEl.classList.add("hidden");
   sheetBackdropEl.setAttribute("aria-hidden", "true");
 }
@@ -2222,7 +2232,7 @@ function openDietContextSheet(profile, latestCheckIn, plan) {
     <p class="disclaimer" style="margin-top:8px;">
       Cada <strong>14 días</strong> evaluamos tu peso y cintura en <em>Evolución</em> para ajustar tus calorías (±100 kcal si te estancas). Valores orientativos: no sustituyen a un profesional sanitario.
     </p>
-  `);
+  `, { showCloseButton: false });
 }
 
 function attachMainListeners(profile, latestCheckIn, plan) {
@@ -2633,6 +2643,87 @@ sheetCloseEl.addEventListener("click", closeSheet);
 sheetBackdropEl.addEventListener("click", (e) => {
   if (e.target === sheetBackdropEl) closeSheet();
 });
+
+// Smooth swipe/drag down to dismiss bottom sheet
+(() => {
+  let dragging = false;
+  let startY = 0;
+  let currentDeltaY = 0;
+  let startTime = 0;
+
+  const startDrag = (clientY) => {
+    if (sheetModalEl.scrollTop > 0) return;
+    dragging = true;
+    startY = clientY;
+    currentDeltaY = 0;
+    startTime = Date.now();
+    sheetModalEl.style.transition = "none";
+  };
+
+  const moveDrag = (clientY, event) => {
+    if (!dragging) return;
+    const delta = clientY - startY;
+    if (delta <= 0) {
+      currentDeltaY = 0;
+      sheetModalEl.style.transform = "translateY(0)";
+      sheetBackdropEl.style.backgroundColor = "";
+      return;
+    }
+    if (event && event.cancelable) event.preventDefault();
+    currentDeltaY = delta;
+    sheetModalEl.style.transform = `translateY(${delta}px)`;
+    const alpha = Math.max(0.08, 0.45 * (1 - delta / 360));
+    sheetBackdropEl.style.backgroundColor = `rgba(16, 24, 40, ${alpha.toFixed(3)})`;
+  };
+
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    const elapsed = Math.max(1, Date.now() - startTime);
+    const velocity = currentDeltaY / elapsed; // px/ms
+
+    if (currentDeltaY > 95 || (currentDeltaY > 40 && velocity > 0.45)) {
+      sheetModalEl.style.transition = "transform 0.2s ease-out";
+      sheetModalEl.style.transform = "translateY(100%)";
+      sheetBackdropEl.style.transition = "background-color 0.2s ease-out";
+      sheetBackdropEl.style.backgroundColor = "rgba(16, 24, 40, 0)";
+      setTimeout(() => {
+        sheetBackdropEl.style.transition = "";
+        closeSheet();
+      }, 200);
+    } else {
+      sheetModalEl.style.transition = "transform 0.2s ease-out";
+      sheetModalEl.style.transform = "translateY(0)";
+      sheetBackdropEl.style.backgroundColor = "";
+    }
+    currentDeltaY = 0;
+  };
+
+  sheetModalEl.addEventListener("touchstart", (e) => {
+    if (e.touches.length === 1) startDrag(e.touches[0].clientY);
+  }, { passive: true });
+  sheetModalEl.addEventListener("touchmove", (e) => {
+    if (e.touches.length === 1) moveDrag(e.touches[0].clientY, e);
+  }, { passive: false });
+  sheetModalEl.addEventListener("touchend", endDrag, { passive: true });
+  sheetModalEl.addEventListener("touchcancel", endDrag, { passive: true });
+
+  const handleEl = sheetModalEl.querySelector(".sheet-handle");
+  if (handleEl) {
+    handleEl.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "touch") return;
+      startDrag(e.clientY);
+      const onMove = (ev) => moveDrag(ev.clientY, ev);
+      const onUp = () => {
+        endDrag();
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+    });
+  }
+})();
 
 // Initialize Firebase Auth & real-time Firestore sync (no-op if offline/unconfigured)
 function initCloudSync() {
