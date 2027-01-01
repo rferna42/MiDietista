@@ -1407,6 +1407,18 @@ textarea {
   color: var(--text);
 }
 
+.editor-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.editor-sheet-head > div {
+  min-width: 0;
+}
+
 .empty-day-card {
   text-align: center;
   padding: 28px 16px;

@@ -1895,9 +1895,17 @@ function openFoodLibraryEditorSheet(existingItem = null) {
   };
 
   openSheet(`
-    <h2 style="margin: 0 0 4px;">${isEditing ? "Editar alimento" : "Nuevo alimento"}</h2>
-    <p class="screen-subtitle" style="margin-bottom: 12px;">Si dejas las calorías vacías, se calculan automáticamente.</p>
     <form id="food-lib-form">
+      <div class="editor-sheet-head">
+        <div>
+          <h2 style="margin: 0 0 2px;">${isEditing ? "Editar alimento" : "Nuevo alimento"}</h2>
+          <p class="screen-subtitle" style="margin: 0;">Calorías vacías = auto.</p>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm">
+          ${isEditing ? "Guardar" : "Guardar"}
+        </button>
+      </div>
+      <p id="fl-error" class="error-msg hidden" style="margin-bottom:8px;"></p>
       <div class="field-grid">
         <div class="field">
           <label for="fl-name">Alimento *</label>
@@ -1926,12 +1934,8 @@ function openFoodLibraryEditorSheet(existingItem = null) {
           <input id="fl-kcal" type="number" step="1" min="0" value="${escapeHtml(isEditing ? item.calories : "")}" placeholder="Auto">
         </div>
       </div>
-      <p id="fl-error" class="error-msg hidden" style="margin-bottom:8px;"></p>
-      <button type="submit" class="btn btn-primary full-width" style="margin-bottom:8px;">
-        ${isEditing ? "Guardar cambios" : "Guardar alimento"}
-      </button>
     </form>
-  `);
+  `, { showCloseButton: false });
 
   document.getElementById("food-lib-form").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -1974,7 +1978,7 @@ function openMealTemplateEditorSheet(existingMeal = null) {
       <button type="button" id="meal-editor-add-food-btn" class="btn btn-primary full-width" style="margin-bottom:8px;">
         + Añadir mi primer alimento
       </button>
-    `);
+    `, { showCloseButton: false });
     document.getElementById("meal-editor-add-food-btn")?.addEventListener("click", () => {
       openFoodLibraryEditorSheet(null);
     });
@@ -1990,8 +1994,6 @@ function openMealTemplateEditorSheet(existingMeal = null) {
     });
   }
 
-  const round1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
-
   const draw = () => {
     const selectedItems = foodLibrary
       .map((f) => {
@@ -2006,9 +2008,18 @@ function openMealTemplateEditorSheet(existingMeal = null) {
     const totalKcal = Math.round(selectedItems.reduce((s, it) => s + (Number(it.calories) || 0) * it.qty, 0));
 
     openSheet(`
-      <h2 style="margin: 0 0 4px;">${isEditing ? "Editar comida" : "Nueva comida guardada"}</h2>
-      <p class="screen-subtitle" style="margin-bottom: 12px;">Combina varios alimentos guardados para añadirlos de una vez en <strong>Hoy</strong>.</p>
       <form id="meal-template-form">
+        <div class="editor-sheet-head">
+          <div>
+            <h2 style="margin: 0 0 2px;">${isEditing ? "Editar comida" : "Nueva comida"}</h2>
+            <p class="screen-subtitle" style="margin: 0;">Combina alimentos para <strong>Hoy</strong>.</p>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">
+            ${isEditing ? "Guardar" : "Guardar"}
+          </button>
+        </div>
+        <p id="mt-error" class="error-msg hidden" style="margin:0 0 8px;"></p>
+
         <div class="field">
           <label for="mt-name">Nombre de la comida *</label>
           <input id="mt-name" type="text" value="${escapeHtml(draftName)}" placeholder="Ej: Desayuno habitual" required>
@@ -2053,13 +2064,8 @@ function openMealTemplateEditorSheet(existingMeal = null) {
             })
             .join("")}
         </div>
-
-        <p id="mt-error" class="error-msg hidden" style="margin:8px 0;"></p>
-        <button type="submit" class="btn btn-primary full-width" style="margin:12px 0 8px;">
-          ${isEditing ? "Guardar cambios" : "Guardar comida"}
-        </button>
       </form>
-    `);
+    `, { showCloseButton: false });
 
     const nameInput = document.getElementById("mt-name");
     nameInput.addEventListener("input", (e) => {
