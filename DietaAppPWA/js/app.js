@@ -450,143 +450,189 @@ function openLogFoodSheet(meal, plan) {
   };
 
   const mealLibrary = Storage.getMealLibrary();
-  const savedMealsHtml = mealLibrary.length
-    ? `
-      <h3 class="sheet-section-title" style="margin-top:0;">Mis comidas guardadas</h3>
-      <div class="saved-food-list" style="margin-bottom:14px;">
-        ${mealLibrary
-          .map(
-            (m) => `
-          <button type="button" class="saved-food-btn saved-meal-btn" data-saved-meal-id="${escapeHtml(m.id)}">
-            <strong>🍽️ ${escapeHtml(m.name)}</strong>
-            <span>${m.totalCalories} kcal · Prot ${formatMacroNum(m.totalProteinG)}g · Carb ${formatMacroNum(m.totalCarbsG)}g · Gras ${formatMacroNum(m.totalFatsG)}g · ${m.items.length} alimento${m.items.length === 1 ? "" : "s"}</span>
-          </button>`
-          )
-          .join("")}
-      </div>
-    `
-    : "";
+  let mealsExpanded = false;
+  let foodsExpanded = false;
+  let mealSearch = "";
+  let foodSearch = "";
 
-  const savedHtml = library.length
-    ? `
-      <h3 class="sheet-section-title" style="margin-top:14px;">Mis alimentos guardados</h3>
-      <div class="saved-food-list">
-        ${library
-          .map(
-            (item, idx) => `
-          <button type="button" class="saved-food-btn" data-saved-idx="${idx}">
-            <strong>${escapeHtml(item.name)}${item.amount ? ` (${escapeHtml(item.amount)})` : ""}</strong>
-            <span>${item.calories} kcal · Prot ${formatMacroNum(item.proteinG)}g · Carb ${formatMacroNum(item.carbsG)}g · Gras ${formatMacroNum(item.fatsG)}g</span>
-          </button>`
-          )
-          .join("")}
-      </div>
-    `
-    : "";
+  const drawPicker = () => {
+    const mealTerm = mealSearch.trim().toLowerCase();
+    const filteredMeals = mealTerm
+      ? mealLibrary.filter((m) => m.name.toLowerCase().includes(mealTerm))
+      : mealLibrary;
 
-  openSheet(`
-    <h2 style="margin: 0 0 4px;">Añadir a ${MEAL_LABELS[meal.type]}</h2>
-    <p class="screen-subtitle" style="margin-bottom: 12px;">Elige una comida guardada o registra un alimento suelto.</p>
-    ${savedMealsHtml}
-    <h3 class="sheet-section-title">${savedMealsHtml ? "O añade un alimento manual" : "Registrar alimento"}</h3>
-    <form id="log-food-form">
-      <div class="field-grid">
-        <div class="field">
-          <label for="lf-name">Alimento *</label>
-          <input id="lf-name" type="text" placeholder="Ej: Pan integral" required>
-        </div>
-        <div class="field">
-          <label for="lf-amount">Porción base</label>
-          <input id="lf-amount" type="text" placeholder="Ej: 1 rebanada / 50 g">
-        </div>
-      </div>
-      <div class="field-grid">
-        <div class="field">
-          <label for="lf-protein">Proteínas (g)</label>
-          <input id="lf-protein" type="number" step="0.1" min="0" value="0">
-        </div>
-        <div class="field">
-          <label for="lf-carbs">Carbos (g)</label>
-          <input id="lf-carbs" type="number" step="0.1" min="0" value="0">
-        </div>
-        <div class="field">
-          <label for="lf-fats">Grasas (g)</label>
-          <input id="lf-fats" type="number" step="0.1" min="0" value="0">
-        </div>
-        <div class="field">
-          <label for="lf-kcal">Calorías (opcional)</label>
-          <input id="lf-kcal" type="number" step="1" min="0" placeholder="Auto">
-        </div>
-      </div>
-      <div class="field">
-        <label for="lf-qty">Multiplicador / raciones (ej. 2 panes = 2)</label>
-        <input id="lf-qty" type="number" step="any" min="0.1" value="1">
-      </div>
-      <label class="check-label" style="margin-bottom: 12px;">
-        <input id="lf-save-lib" type="checkbox" checked>
-        Guardar porción base (1×) en mis alimentos
-      </label>
-      <p id="lf-error" class="error-msg hidden" style="margin-bottom:8px;"></p>
-      <button type="submit" class="btn btn-primary full-width" style="margin-bottom:8px;">Añadir a ${MEAL_LABELS[meal.type]}</button>
-    </form>
-    ${savedHtml}
-  `);
+    const foodTerm = foodSearch.trim().toLowerCase();
+    const filteredFoods = foodTerm
+      ? library.filter((it) => it.name.toLowerCase().includes(foodTerm))
+      : library;
 
-  sheetContentEl.querySelectorAll("button[data-saved-meal-id]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const template = mealLibrary.find((m) => m.id === btn.dataset.savedMealId);
-      if (!template) return;
-      template.items.forEach((it) => {
-        const multiplier = Math.max(0.1, Number(it.qty) || 1);
-        const id =
-          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-            ? crypto.randomUUID()
-            : `food-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-        meal.loggedFoods.push({
-          id,
-          name: it.name,
-          amount: formatScaledAmount(it.amount, multiplier),
-          proteinG: round1((Number(it.proteinG) || 0) * multiplier),
-          carbsG: round1((Number(it.carbsG) || 0) * multiplier),
-          fatsG: round1((Number(it.fatsG) || 0) * multiplier),
-          calories: Math.round((Number(it.calories) || 0) * multiplier),
-        });
+    const mealsBodyHtml = mealLibrary.length
+      ? `
+        ${
+          mealLibrary.length > 5
+            ? `<input id="picker-meal-search" class="picker-search" type="search" placeholder="Buscar comida…" value="${escapeHtml(mealSearch)}">`
+            : ""
+        }
+        <div class="saved-food-list">
+          ${
+            filteredMeals.length
+              ? filteredMeals
+                  .map(
+                    (m) => `
+                  <button type="button" class="saved-food-btn saved-meal-btn" data-saved-meal-id="${escapeHtml(m.id)}">
+                    <div class="picker-item-head">
+                      <strong>${escapeHtml(m.name)}</strong>
+                      <span class="badge badge-warm">${m.totalCalories} kcal</span>
+                    </div>
+                    <span>Prot ${formatMacroNum(m.totalProteinG)}g · Carb ${formatMacroNum(m.totalCarbsG)}g · Gras ${formatMacroNum(m.totalFatsG)}g · ${m.items.length} alim.</span>
+                  </button>`
+                  )
+                  .join("")
+              : `<p class="screen-subtitle" style="margin:6px 0 0;">Sin resultados para "${escapeHtml(mealSearch)}".</p>`
+          }
+        </div>
+      `
+      : `<p class="screen-subtitle" style="margin:8px 0 0;">Aún no tienes comidas guardadas.</p>`;
+
+    const foodsBodyHtml = library.length
+      ? `
+        ${
+          library.length > 5
+            ? `<input id="picker-food-search" class="picker-search" type="search" placeholder="Buscar alimento…" value="${escapeHtml(foodSearch)}">`
+            : ""
+        }
+        <div class="saved-food-list">
+          ${
+            filteredFoods.length
+              ? filteredFoods
+                  .map((item) => {
+                    const origIdx = library.indexOf(item);
+                    return `
+                  <button type="button" class="saved-food-btn" data-saved-idx="${origIdx}">
+                    <div class="picker-item-head">
+                      <strong>${escapeHtml(item.name)}${item.amount ? ` · ${escapeHtml(item.amount)}` : ""}</strong>
+                      <span class="badge">${item.calories} kcal</span>
+                    </div>
+                    <span>Prot ${formatMacroNum(item.proteinG)}g · Carb ${formatMacroNum(item.carbsG)}g · Gras ${formatMacroNum(item.fatsG)}g</span>
+                  </button>`;
+                  })
+                  .join("")
+              : `<p class="screen-subtitle" style="margin:6px 0 0;">Sin resultados para "${escapeHtml(foodSearch)}".</p>`
+          }
+        </div>
+      `
+      : `<p class="screen-subtitle" style="margin:8px 0 0;">Aún no tienes alimentos guardados.</p>`;
+
+    openSheet(`
+      <h2 style="margin: 0 0 4px;">Añadir a ${MEAL_LABELS[meal.type]}</h2>
+      <p class="screen-subtitle" style="margin-bottom: 14px;">Elige entre tus comidas o alimentos guardados.</p>
+
+      <div class="picker-section">
+        <button type="button" id="picker-toggle-meals" class="collapsible-header picker-section-toggle" aria-expanded="${mealsExpanded}">
+          <span class="collapsible-title">
+            <strong>🍽️ Comidas</strong>
+            <span class="badge badge-muted">${mealLibrary.length}</span>
+          </span>
+          <span class="collapsible-chevron">${mealsExpanded ? "▾" : "▸"}</span>
+        </button>
+        ${mealsExpanded ? `<div class="picker-section-body">${mealsBodyHtml}</div>` : ""}
+      </div>
+
+      <div class="picker-section">
+        <button type="button" id="picker-toggle-foods" class="collapsible-header picker-section-toggle" aria-expanded="${foodsExpanded}">
+          <span class="collapsible-title">
+            <strong>🥗 Alimentos</strong>
+            <span class="badge badge-muted">${library.length}</span>
+          </span>
+          <span class="collapsible-chevron">${foodsExpanded ? "▾" : "▸"}</span>
+        </button>
+        ${foodsExpanded ? `<div class="picker-section-body">${foodsBodyHtml}</div>` : ""}
+      </div>
+
+      <button type="button" id="picker-go-foods-tab" class="btn btn-secondary full-width" style="margin-top:6px;margin-bottom:8px;">
+        Crear o editar en Alimentos
+      </button>
+    `);
+
+    document.getElementById("picker-toggle-meals").addEventListener("click", () => {
+      mealsExpanded = !mealsExpanded;
+      drawPicker();
+    });
+
+    document.getElementById("picker-toggle-foods").addEventListener("click", () => {
+      foodsExpanded = !foodsExpanded;
+      drawPicker();
+    });
+
+    const mealSearchInput = document.getElementById("picker-meal-search");
+    if (mealSearchInput) {
+      mealSearchInput.addEventListener("input", (e) => {
+        const pos = e.target.selectionStart;
+        mealSearch = e.target.value;
+        drawPicker();
+        const next = document.getElementById("picker-meal-search");
+        if (next) {
+          next.focus();
+          if (pos !== null) next.setSelectionRange(pos, pos);
+        }
       });
-      Storage.saveDailyPlan(plan);
+    }
+
+    const foodSearchInput = document.getElementById("picker-food-search");
+    if (foodSearchInput) {
+      foodSearchInput.addEventListener("input", (e) => {
+        const pos = e.target.selectionStart;
+        foodSearch = e.target.value;
+        drawPicker();
+        const next = document.getElementById("picker-food-search");
+        if (next) {
+          next.focus();
+          if (pos !== null) next.setSelectionRange(pos, pos);
+        }
+      });
+    }
+
+    document.getElementById("picker-go-foods-tab").addEventListener("click", () => {
       closeSheet();
+      state.tab = "foods";
       render();
     });
-  });
 
-  document.getElementById("log-food-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const name = document.getElementById("lf-name").value.trim();
-    if (!name) {
-      const err = document.getElementById("lf-error");
-      err.textContent = "Introduce el nombre del alimento.";
-      err.classList.remove("hidden");
-      return;
-    }
-    addFoodAndSave(
-      {
-        name,
-        amount: document.getElementById("lf-amount").value,
-        proteinG: document.getElementById("lf-protein").value,
-        carbsG: document.getElementById("lf-carbs").value,
-        fatsG: document.getElementById("lf-fats").value,
-        calories: document.getElementById("lf-kcal").value,
-      },
-      document.getElementById("lf-qty").value,
-      document.getElementById("lf-save-lib").checked
-    );
-  });
-
-  sheetContentEl.querySelectorAll("button[data-saved-idx]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const item = library[Number(btn.dataset.savedIdx)];
-      if (item) openSavedQuantityStep(item);
+    sheetContentEl.querySelectorAll("button[data-saved-meal-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const template = mealLibrary.find((m) => m.id === btn.dataset.savedMealId);
+        if (!template) return;
+        template.items.forEach((it) => {
+          const multiplier = Math.max(0.1, Number(it.qty) || 1);
+          const id =
+            typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+              ? crypto.randomUUID()
+              : `food-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+          meal.loggedFoods.push({
+            id,
+            name: it.name,
+            amount: formatScaledAmount(it.amount, multiplier),
+            proteinG: round1((Number(it.proteinG) || 0) * multiplier),
+            carbsG: round1((Number(it.carbsG) || 0) * multiplier),
+            fatsG: round1((Number(it.fatsG) || 0) * multiplier),
+            calories: Math.round((Number(it.calories) || 0) * multiplier),
+          });
+        });
+        Storage.saveDailyPlan(plan);
+        closeSheet();
+        render();
+      });
     });
-  });
+
+    sheetContentEl.querySelectorAll("button[data-saved-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const item = library[Number(btn.dataset.savedIdx)];
+        if (item) openSavedQuantityStep(item);
+      });
+    });
+  };
+
+  drawPicker();
 }
 
 function renderRecipeHtml(meal, recipe) {

@@ -1365,6 +1365,48 @@ textarea {
   margin-top: 2px;
 }
 
+.picker-section {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+
+.picker-section-toggle strong {
+  font-size: 0.96rem;
+  color: var(--text);
+}
+
+.picker-section-body {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.picker-search {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1rem;
+  margin-bottom: 6px;
+}
+
+.picker-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.picker-item-head strong {
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
 .empty-day-card {
   text-align: center;
   padding: 28px 16px;
