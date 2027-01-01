@@ -92,6 +92,39 @@ export class FirebaseService {
     return cred.user;
   }
 
+  static async signInWithGoogle(settings) {
+    const { auth, modules } = await this.init(settings);
+    const provider = new modules.authMod.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+    const isStandalone =
+      window.navigator.standalone === true ||
+      window.matchMedia?.("(display-mode: standalone)").matches;
+
+    if (isIOS && isStandalone) {
+      await modules.authMod.signInWithRedirect(auth, provider);
+      return null;
+    }
+
+    try {
+      const cred = await modules.authMod.signInWithPopup(auth, provider);
+      return cred.user;
+    } catch (err) {
+      if (err?.code === "auth/popup-blocked") {
+        await modules.authMod.signInWithRedirect(auth, provider);
+        return null;
+      }
+      throw err;
+    }
+  }
+
+  static async handleRedirectResult(settings) {
+    const { auth, modules } = await this.init(settings);
+    const cred = await modules.authMod.getRedirectResult(auth);
+    return cred ? cred.user : null;
+  }
+
   static async resetPassword(settings, email) {
     const { auth, modules } = await this.init(settings);
     await modules.authMod.sendPasswordResetEmail(auth, email);
