@@ -2413,15 +2413,53 @@ function normalizeMealAction(raw) {
   };
 }
 
+function normalizeFoodAction(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const name = String(raw.name || "").trim();
+  if (!name) return null;
+  const proteinG = round1(raw.proteinG);
+  const carbsG = round1(raw.carbsG);
+  const fatsG = round1(raw.fatsG);
+  const calories =
+    Math.round(Number(raw.calories)) ||
+    Math.round(proteinG * 4 + carbsG * 4 + fatsG * 9);
+  return {
+    name,
+    amount: String(raw.amount || "").trim(),
+    proteinG,
+    carbsG,
+    fatsG,
+    calories,
+    savedInLibrary: false,
+  };
+}
+
 function parseAssistantMealActions(rawText) {
   const text = String(rawText || "");
   const actions = [];
+  const foodActions = [];
   const cleanText = text
     .replace(/```create_meal\s*([\s\S]*?)```/gi, (_, jsonStr) => {
       try {
         const parsed = JSON.parse(jsonStr.trim());
-        const normalized = normalizeMealAction(parsed);
-        if (normalized) actions.push(normalized);
+        const list = Array.isArray(parsed) ? parsed : [parsed];
+        list.forEach((item) => {
+          const normalized = normalizeMealAction(item);
+          if (normalized) actions.push(normalized);
+        });
+      } catch {
+        // Ignore malformed JSON block gracefully
+      }
+      return "";
+    })
+    .replace(/```create_food\s*([\s\S]*?)```/gi, (_, jsonStr) => {
+      try {
+        const parsed = JSON.parse(jsonStr.trim());
+        const list = Array.isArray(parsed) ? parsed : [parsed];
+        list.forEach((item) => {
+          const normalized = normalizeFoodAction(item);
+          if (normalized) foodActions.push(normalized);
+        });
       } catch {
         // Ignore malformed JSON block gracefully
       }
@@ -2430,7 +2468,7 @@ function parseAssistantMealActions(rawText) {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 
-  return { cleanText, actions };
+  return { cleanText, actions, foodActions };
 }
 
 function renderAssistantTab(profile) {
@@ -2441,7 +2479,7 @@ function renderAssistantTab(profile) {
     <div class="assistant-hero">
       <div class="assistant-avatar" aria-hidden="true">🌿</div>
       <h2>¡Hola${greetingName}!</h2>
-      <p>Tengo acceso a toda tu app: tu plan de hoy, alimentos y comidas guardadas, deporte y evolución. Pídeme recomendaciones o que te cree una nueva comida.</p>
+      <p>Tengo acceso a toda tu app: tu plan de hoy, alimentos y comidas guardadas, deporte y evolución. Pídeme recomendaciones o que te cree nuevos alimentos y comidas.</p>
       <div class="assistant-chips">
         ${DEFAULT_CHAT_SUGGESTIONS.map(
           (q) =>
@@ -2455,6 +2493,7 @@ function renderAssistantTab(profile) {
     .map((msg, msgIdx) => {
       if (msg.role === "assistant") {
         const actions = Array.isArray(msg.actions) ? msg.actions : [];
+        const foodActions = Array.isArray(msg.foodActions) ? msg.foodActions : [];
         const actionsHtml = actions
           .map((meal, actIdx) => {
             const slotLabel = MEAL_LABELS[meal.mealType] || "Comida";
@@ -2484,8 +2523,26 @@ function renderAssistantTab(profile) {
             `;
           })
           .join("");
+        const foodActionsHtml = foodActions
+          .map(
+            (food, foodIdx) => `
+              <div class="assistant-meal-card">
+                <div class="assistant-meal-head">
+                  <strong>${escapeHtml(food.name)}${food.amount ? ` · ${escapeHtml(food.amount)}` : ""}</strong>
+                  <span class="badge">Alimento</span>
+                </div>
+                <div class="assistant-meal-totals">${food.calories} kcal · Prot ${formatMacroNum(food.proteinG)}g · Carb ${formatMacroNum(food.carbsG)}g · Gras ${formatMacroNum(food.fatsG)}g</div>
+                <div class="assistant-meal-actions">
+                  <button type="button" class="btn ${food.savedInLibrary ? "btn-soft" : "btn-primary"} btn-sm" data-save-ai-food-msg="${msgIdx}" data-save-ai-food-act="${foodIdx}" ${food.savedInLibrary ? "disabled" : ""}>
+                    ${food.savedInLibrary ? "✓ Guardado en Mis alimentos" : "Guardar en Mis alimentos"}
+                  </button>
+                </div>
+              </div>
+            `
+          )
+          .join("");
         const textHtml = msg.text ? formatAssistantMessage(msg.text) : "";
-        return `<div class="chat-bubble assistant">${textHtml}${actionsHtml}</div>`;
+        return `<div class="chat-bubble assistant">${textHtml}${actionsHtml}${foodActionsHtml}</div>`;
       }
       return `<div class="chat-bubble user">${escapeHtml(msg.text)}</div>`;
     })
@@ -3022,11 +3079,14 @@ function attachMainListeners(profile, latestCheckIn, plan) {
           customBaseCalories: Storage.getCustomBaseCalories(),
           settings,
         });
-        const { cleanText, actions } = parseAssistantMealActions(reply);
+        const { cleanText, actions, foodActions } = parseAssistantMealActions(reply);
         state.chatMessages.push({
           role: "assistant",
-          text: cleanText || (actions.length ? "He creado esta propuesta de comida para ti:" : ""),
+          text:
+            cleanText ||
+            (actions.length || foodActions.length ? "He preparado esto para ti:" : ""),
           actions: actions.length ? actions : undefined,
+          foodActions: foodActions.length ? foodActions : undefined,
         });
         Storage.saveChatHistory(state.chatMessages);
       } catch (err) {
@@ -3036,6 +3096,26 @@ function attachMainListeners(profile, latestCheckIn, plan) {
         render();
       }
     };
+
+    document.querySelectorAll("button[data-save-ai-food-msg]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const msgIdx = Number(btn.dataset.saveAiFoodMsg);
+        const foodIdx = Number(btn.dataset.saveAiFoodAct);
+        const foodAction = state.chatMessages[msgIdx]?.foodActions?.[foodIdx];
+        if (!foodAction || foodAction.savedInLibrary) return;
+        Storage.saveFoodToLibrary({
+          name: foodAction.name,
+          amount: foodAction.amount,
+          proteinG: foodAction.proteinG,
+          carbsG: foodAction.carbsG,
+          fatsG: foodAction.fatsG,
+          calories: foodAction.calories,
+        });
+        foodAction.savedInLibrary = true;
+        Storage.saveChatHistory(state.chatMessages);
+        render();
+      });
+    });
 
     document.querySelectorAll("button[data-save-ai-msg]").forEach((btn) => {
       btn.addEventListener("click", () => {

@@ -269,6 +269,13 @@ export class GeminiService {
       "```",
       "Valores válidos para `mealType`: `Breakfast`, `MidMorningSnack`, `Lunch`, `AfternoonSnack`, `Dinner`.",
       "Prioriza alimentos de 'MIS ALIMENTOS GUARDADOS' usando sus macros reales cuando encajen, y respeta SIEMPRE las alergias y los macros/kcal restantes del usuario. Asegúrate de que el JSON sea válido, sin comentarios, y que `calories` coincida con sus macros aproximados (`4*P + 4*C + 9*G`). Si el usuario solo hace una pregunta informativa sin pedir crear una comida, no añadas bloque `create_meal`.",
+      "",
+      "CREACIÓN DE ALIMENTOS:",
+      "Cuando el usuario te pida crear, registrar, añadir o guardar alimentos individuales en su biblioteca 'Mis alimentos', incluye al final de tu respuesta un bloque JSON exacto con la etiqueta `create_food` (puede ser un objeto único o un array de objetos) para que la app muestre una tarjeta interactiva con el botón 'Guardar en Mis alimentos':",
+      "```create_food",
+      '[{"name":"Yogur griego natural","amount":"125g","proteinG":10,"carbsG":4,"fatsG":5,"calories":101}]',
+      "```",
+      "Usa valores nutricionales realistas por ración habitual (ej. `100g`, `1 unidad`, `125g`), respeta SIEMPRE las alergias del usuario y asegúrate de que `calories` coincida con `4*P + 4*C + 9*G`. Si el usuario solo hace una pregunta informativa sin pedir crear alimentos, no añadas bloque `create_food`.",
     ].join("\n");
   }
 
