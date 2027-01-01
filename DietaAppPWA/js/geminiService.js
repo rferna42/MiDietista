@@ -50,6 +50,72 @@ const MEAL_RESPONSE_SCHEMA = {
   required: ["title", "prepTimeMinutes", "ingredients", "steps", "estimatedMacros"],
 };
 
+const ASSISTANT_TOOLS = [
+  {
+    functionDeclarations: [
+      {
+        name: "create_meal",
+        description:
+          "Crea una propuesta de comida compuesta (desayuno, almuerzo, comida, merienda o cena) para mostrar una tarjeta interactiva con botones 'Guardar en Mis comidas' y 'Añadir a Hoy'.",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            name: { type: "STRING", description: "Nombre corto y claro de la comida" },
+            mealType: {
+              type: "STRING",
+              enum: ["Breakfast", "MidMorningSnack", "Lunch", "AfternoonSnack", "Dinner"],
+              description: "Momento del día para esta comida",
+            },
+            items: {
+              type: "ARRAY",
+              items: {
+                type: "OBJECT",
+                properties: {
+                  name: { type: "STRING" },
+                  amount: { type: "STRING", description: "Ej. 150g, 1 unidad, 2 rebanadas" },
+                  qty: { type: "NUMBER", description: "Cantidad multiplicadora, por defecto 1" },
+                  proteinG: { type: "NUMBER" },
+                  carbsG: { type: "NUMBER" },
+                  fatsG: { type: "NUMBER" },
+                  calories: { type: "NUMBER" },
+                },
+                required: ["name", "amount", "proteinG", "carbsG", "fatsG", "calories"],
+              },
+            },
+          },
+          required: ["name", "mealType", "items"],
+        },
+      },
+      {
+        name: "create_food",
+        description:
+          "Crea uno o varios alimentos individuales con sus macros por ración habitual para mostrar una tarjeta interactiva con el botón 'Guardar en Mis alimentos'.",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            foods: {
+              type: "ARRAY",
+              items: {
+                type: "OBJECT",
+                properties: {
+                  name: { type: "STRING" },
+                  amount: { type: "STRING", description: "Ración habitual, ej. 100g, 125g, 1 unidad" },
+                  proteinG: { type: "NUMBER" },
+                  carbsG: { type: "NUMBER" },
+                  fatsG: { type: "NUMBER" },
+                  calories: { type: "NUMBER" },
+                },
+                required: ["name", "amount", "proteinG", "carbsG", "fatsG", "calories"],
+              },
+            },
+          },
+          required: ["foods"],
+        },
+      },
+    ],
+  },
+];
+
 export class GeminiService {
   static getEndpoint(settings = {}) {
     const rawModel = settings.geminiModel || "gemini-3.5-flash-lite";
@@ -262,24 +328,15 @@ export class GeminiService {
       `MIS COMIDAS GUARDADAS (${mealLibrary.length}): ${mealsLibText}`,
       `MIS DEPORTES GUARDADOS (${sportLibrary.length}): ${sportsLibText}`,
       "",
-      "CREACIÓN DE COMIDAS:",
-      "Cuando el usuario te pida crear, diseñar, preparar o guardar una nueva comida (o te pida una propuesta concreta para desayunar/almorzar/comer/merendar/cenar y guardarla o añadirla al plan), incluye al final de tu respuesta un bloque JSON exacto con la etiqueta `create_meal` para que la app muestre una tarjeta interactiva con botones 'Guardar en Mis comidas' y 'Añadir a Hoy':",
-      "```create_meal",
-      '{"name":"Nombre corto","mealType":"Dinner","items":[{"name":"Alimento","amount":"150g","qty":1,"proteinG":31,"carbsG":0,"fatsG":4,"calories":165}]}',
-      "```",
-      "Valores válidos para `mealType`: `Breakfast`, `MidMorningSnack`, `Lunch`, `AfternoonSnack`, `Dinner`.",
-      "Prioriza alimentos de 'MIS ALIMENTOS GUARDADOS' usando sus macros reales cuando encajen, y respeta SIEMPRE las alergias y los macros/kcal restantes del usuario. Asegúrate de que el JSON sea válido, sin comentarios, y que `calories` coincida con sus macros aproximados (`4*P + 4*C + 9*G`). Si el usuario solo hace una pregunta informativa sin pedir crear una comida, no añadas bloque `create_meal`.",
-      "",
-      "CREACIÓN DE ALIMENTOS:",
-      "Cuando el usuario te pida crear, registrar, añadir o guardar alimentos individuales en su biblioteca 'Mis alimentos', incluye al final de tu respuesta un bloque JSON exacto con la etiqueta `create_food` (puede ser un objeto único o un array de objetos) para que la app muestre una tarjeta interactiva con el botón 'Guardar en Mis alimentos':",
-      "```create_food",
-      '[{"name":"Yogur griego natural","amount":"125g","proteinG":10,"carbsG":4,"fatsG":5,"calories":101}]',
-      "```",
-      "Usa valores nutricionales realistas por ración habitual (ej. `100g`, `1 unidad`, `125g`), respeta SIEMPRE las alergias del usuario y asegúrate de que `calories` coincida con `4*P + 4*C + 9*G`. Si el usuario solo hace una pregunta informativa sin pedir crear alimentos, no añadas bloque `create_food`.",
+      "CREACIÓN DE COMIDAS Y ALIMENTOS (HERRAMIENTAS OBLIGATORIAS):",
+      "- Cuando el usuario te pida crear, diseñar, preparar o guardar una nueva comida (desayuno, almuerzo, comida, merienda o cena), DEBES invocar la herramienta `create_meal` con sus ingredientes y macros. NUNCA digas que has puesto un botón si no has invocado la herramienta `create_meal`.",
+      "- Cuando el usuario te pida crear, registrar, añadir o guardar uno o varios alimentos individuales en 'Mis alimentos', DEBES invocar la herramienta `create_food` con su ración habitual y macros. NUNCA digas que has puesto un botón si no has invocado la herramienta `create_food`.",
+      "- Prioriza alimentos de 'MIS ALIMENTOS GUARDADOS' usando sus macros reales cuando encajen, respeta SIEMPRE las alergias del usuario y asegúrate de que `calories` coincida con `4*P + 4*C + 9*G`.",
+      "- Si el usuario solo hace una pregunta informativa sin pedir crear comidas ni alimentos, responde en texto normal sin invocar herramientas.",
     ].join("\n");
   }
 
-  static async callGemini({ settings, body }) {
+  static async callGeminiParts({ settings, body }) {
     const endpoint = this.getEndpoint(settings);
     if (!endpoint) {
       throw new Error(
@@ -295,11 +352,27 @@ export class GeminiService {
 
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
-      throw new Error(`Error de Gemini (${res.status}): ${errText.slice(0, 180) || res.statusText}`);
+      const err = new Error(
+        `Error de Gemini (${res.status}): ${errText.slice(0, 180) || res.statusText}`
+      );
+      err.status = res.status;
+      throw err;
     }
 
     const data = await res.json();
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    const parts = data?.candidates?.[0]?.content?.parts;
+    if (!Array.isArray(parts) || parts.length === 0) {
+      throw new Error("Gemini devolvió una respuesta vacía.");
+    }
+    return parts;
+  }
+
+  static async callGemini({ settings, body }) {
+    const parts = await this.callGeminiParts({ settings, body });
+    const text = parts
+      .map((p) => p?.text || "")
+      .filter(Boolean)
+      .join("\n\n");
     if (!text) {
       throw new Error("Gemini devolvió una respuesta vacía.");
     }
@@ -349,10 +422,10 @@ export class GeminiService {
     });
     const contents = history.slice(-12).map((msg) => ({
       role: msg.role === "assistant" ? "model" : "user",
-      parts: [{ text: msg.text }],
+      parts: [{ text: msg.text || "..." }],
     }));
 
-    const body = {
+    const baseBody = {
       system_instruction: { parts: [{ text: systemText }] },
       contents,
       generationConfig: {
@@ -360,6 +433,59 @@ export class GeminiService {
       },
     };
 
-    return this.callGemini({ settings, body });
+    let parts;
+    try {
+      parts = await this.callGeminiParts({
+        settings,
+        body: {
+          ...baseBody,
+          tools: ASSISTANT_TOOLS,
+        },
+      });
+    } catch (err) {
+      // Fallback if a custom proxy/model rejects functionDeclarations
+      if (err && err.status === 400) {
+        const fallbackSystem = [
+          systemText,
+          "",
+          "Si no dispones de herramientas nativas, añade al final del mensaje un bloque ```create_meal o ```create_food con JSON válido.",
+        ].join("\n");
+        parts = await this.callGeminiParts({
+          settings,
+          body: {
+            ...baseBody,
+            system_instruction: { parts: [{ text: fallbackSystem }] },
+          },
+        });
+      } else {
+        throw err;
+      }
+    }
+
+    const textParts = [];
+    const toolMeals = [];
+    const toolFoods = [];
+
+    for (const part of parts) {
+      if (typeof part?.text === "string" && part.text.trim()) {
+        textParts.push(part.text.trim());
+      }
+      const fc = part?.functionCall;
+      if (fc && fc.name === "create_meal" && fc.args) {
+        toolMeals.push(fc.args);
+      } else if (fc && fc.name === "create_food" && fc.args) {
+        if (Array.isArray(fc.args.foods)) {
+          toolFoods.push(...fc.args.foods);
+        } else {
+          toolFoods.push(fc.args);
+        }
+      }
+    }
+
+    return {
+      text: textParts.join("\n\n"),
+      toolMeals,
+      toolFoods,
+    };
   }
 }

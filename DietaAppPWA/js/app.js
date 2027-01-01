@@ -2434,6 +2434,13 @@ function normalizeFoodAction(raw) {
   };
 }
 
+function safeParseLooseJson(raw) {
+  const cleaned = String(raw || "")
+    .trim()
+    .replace(/,\s*([}\]])/g, "$1");
+  return JSON.parse(cleaned);
+}
+
 function parseAssistantMealActions(rawText) {
   const text = String(rawText || "");
   const actions = [];
@@ -2441,7 +2448,7 @@ function parseAssistantMealActions(rawText) {
   const cleanText = text
     .replace(/```create_meal\s*([\s\S]*?)```/gi, (_, jsonStr) => {
       try {
-        const parsed = JSON.parse(jsonStr.trim());
+        const parsed = safeParseLooseJson(jsonStr);
         const list = Array.isArray(parsed) ? parsed : [parsed];
         list.forEach((item) => {
           const normalized = normalizeMealAction(item);
@@ -2454,8 +2461,12 @@ function parseAssistantMealActions(rawText) {
     })
     .replace(/```create_food\s*([\s\S]*?)```/gi, (_, jsonStr) => {
       try {
-        const parsed = JSON.parse(jsonStr.trim());
-        const list = Array.isArray(parsed) ? parsed : [parsed];
+        const parsed = safeParseLooseJson(jsonStr);
+        const list = Array.isArray(parsed)
+          ? parsed
+          : Array.isArray(parsed?.foods)
+            ? parsed.foods
+            : [parsed];
         list.forEach((item) => {
           const normalized = normalizeFoodAction(item);
           if (normalized) foodActions.push(normalized);
@@ -2464,6 +2475,40 @@ function parseAssistantMealActions(rawText) {
         // Ignore malformed JSON block gracefully
       }
       return "";
+    })
+    .replace(/```json\s*([\s\S]*?)```/gi, (fullMatch, jsonStr) => {
+      try {
+        const parsed = safeParseLooseJson(jsonStr);
+        const list = Array.isArray(parsed)
+          ? parsed
+          : Array.isArray(parsed?.foods)
+            ? parsed.foods
+            : [parsed];
+        let matchedAny = false;
+        list.forEach((item) => {
+          if (item && Array.isArray(item.items)) {
+            const normalized = normalizeMealAction(item);
+            if (normalized) {
+              actions.push(normalized);
+              matchedAny = true;
+            }
+          } else if (
+            item &&
+            typeof item === "object" &&
+            item.name &&
+            (item.proteinG != null || item.calories != null)
+          ) {
+            const normalized = normalizeFoodAction(item);
+            if (normalized) {
+              foodActions.push(normalized);
+              matchedAny = true;
+            }
+          }
+        });
+        return matchedAny ? "" : fullMatch;
+      } catch {
+        return fullMatch;
+      }
     })
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -3079,7 +3124,20 @@ function attachMainListeners(profile, latestCheckIn, plan) {
           customBaseCalories: Storage.getCustomBaseCalories(),
           settings,
         });
-        const { cleanText, actions, foodActions } = parseAssistantMealActions(reply);
+        const rawText = typeof reply === "string" ? reply : reply?.text || "";
+        const { cleanText, actions: parsedMeals, foodActions: parsedFoods } =
+          parseAssistantMealActions(rawText);
+
+        const toolMeals = Array.isArray(reply?.toolMeals)
+          ? reply.toolMeals.map(normalizeMealAction).filter(Boolean)
+          : [];
+        const toolFoods = Array.isArray(reply?.toolFoods)
+          ? reply.toolFoods.map(normalizeFoodAction).filter(Boolean)
+          : [];
+
+        const actions = [...toolMeals, ...parsedMeals];
+        const foodActions = [...toolFoods, ...parsedFoods];
+
         state.chatMessages.push({
           role: "assistant",
           text:
