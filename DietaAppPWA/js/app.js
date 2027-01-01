@@ -46,9 +46,9 @@ const WEEK_DAYS = [
 
 const DEFAULT_CHAT_SUGGESTIONS = [
   "¿Qué te parece lo que he comido hoy?",
-  "¿Qué puedo cenar con las kcal que me quedan?",
-  "¿Cómo alcanzo mi objetivo de proteínas?",
-  "Dame un snack ligero y rápido",
+  "Créame una cena con mis alimentos guardados",
+  "¿Cómo voy de evolución y qué ajustarías?",
+  "Dame una idea para lo que me queda hoy",
 ];
 
 const appHeaderEl = document.getElementById("app-header");
@@ -2361,6 +2361,78 @@ function formatAssistantMessage(rawText) {
   return blocks.join("");
 }
 
+const VALID_MEAL_TYPES = new Set(Object.values(MealType));
+
+function normalizeMealAction(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const name = String(raw.name || "").trim();
+  const itemsRaw = Array.isArray(raw.items) ? raw.items : [];
+  if (!name || !itemsRaw.length) return null;
+
+  const items = itemsRaw
+    .map((it) => {
+      const itName = String(it?.name || "").trim();
+      if (!itName) return null;
+      const qty = Math.max(0.1, Number(it.qty) || 1);
+      const proteinG = round1(it.proteinG);
+      const carbsG = round1(it.carbsG);
+      const fatsG = round1(it.fatsG);
+      const calories =
+        Math.round(Number(it.calories)) ||
+        Math.round(proteinG * 4 + carbsG * 4 + fatsG * 9);
+      return {
+        name: itName,
+        amount: String(it.amount || "").trim(),
+        qty,
+        proteinG,
+        carbsG,
+        fatsG,
+        calories,
+      };
+    })
+    .filter(Boolean);
+
+  if (!items.length) return null;
+
+  const mealType = VALID_MEAL_TYPES.has(raw.mealType) ? raw.mealType : MealType.DINNER;
+  const totalProteinG = round1(items.reduce((s, it) => s + it.proteinG * it.qty, 0));
+  const totalCarbsG = round1(items.reduce((s, it) => s + it.carbsG * it.qty, 0));
+  const totalFatsG = round1(items.reduce((s, it) => s + it.fatsG * it.qty, 0));
+  const totalCalories = Math.round(items.reduce((s, it) => s + it.calories * it.qty, 0));
+
+  return {
+    name,
+    mealType,
+    items,
+    totalCalories,
+    totalProteinG,
+    totalCarbsG,
+    totalFatsG,
+    savedInLibrary: false,
+    addedToToday: false,
+  };
+}
+
+function parseAssistantMealActions(rawText) {
+  const text = String(rawText || "");
+  const actions = [];
+  const cleanText = text
+    .replace(/```create_meal\s*([\s\S]*?)```/gi, (_, jsonStr) => {
+      try {
+        const parsed = JSON.parse(jsonStr.trim());
+        const normalized = normalizeMealAction(parsed);
+        if (normalized) actions.push(normalized);
+      } catch {
+        // Ignore malformed JSON block gracefully
+      }
+      return "";
+    })
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  return { cleanText, actions };
+}
+
 function renderAssistantTab(profile) {
   const hasMessages = state.chatMessages.length > 0;
   const greetingName = profile.name ? `, ${escapeHtml(profile.name)}` : "";
@@ -2369,7 +2441,7 @@ function renderAssistantTab(profile) {
     <div class="assistant-hero">
       <div class="assistant-avatar" aria-hidden="true">🌿</div>
       <h2>¡Hola${greetingName}!</h2>
-      <p>Soy tu asistente de nutrición. Pregúntame qué te parece lo que has comido hoy, ideas para tu próxima comida o cómo ajustar tus macros.</p>
+      <p>Tengo acceso a toda tu app: tu plan de hoy, alimentos y comidas guardadas, deporte y evolución. Pídeme recomendaciones o que te cree una nueva comida.</p>
       <div class="assistant-chips">
         ${DEFAULT_CHAT_SUGGESTIONS.map(
           (q) =>
@@ -2380,9 +2452,40 @@ function renderAssistantTab(profile) {
   `;
 
   const bubbles = state.chatMessages
-    .map((msg) => {
+    .map((msg, msgIdx) => {
       if (msg.role === "assistant") {
-        return `<div class="chat-bubble assistant">${formatAssistantMessage(msg.text)}</div>`;
+        const actions = Array.isArray(msg.actions) ? msg.actions : [];
+        const actionsHtml = actions
+          .map((meal, actIdx) => {
+            const slotLabel = MEAL_LABELS[meal.mealType] || "Comida";
+            const itemsHtml = (meal.items || [])
+              .map(
+                (it) =>
+                  `<li><span>${escapeHtml(it.name)}${it.amount ? ` · ${escapeHtml(formatScaledAmount(it.amount, it.qty || 1))}` : it.qty && it.qty !== 1 ? ` ×${it.qty}` : ""}</span><span>${Math.round((it.calories || 0) * (it.qty || 1))} kcal</span></li>`
+              )
+              .join("");
+            return `
+              <div class="assistant-meal-card">
+                <div class="assistant-meal-head">
+                  <strong>${escapeHtml(meal.name)}</strong>
+                  <span class="badge badge-warm">${escapeHtml(slotLabel)}</span>
+                </div>
+                <div class="assistant-meal-totals">${meal.totalCalories} kcal · Prot ${formatMacroNum(meal.totalProteinG)}g · Carb ${formatMacroNum(meal.totalCarbsG)}g · Gras ${formatMacroNum(meal.totalFatsG)}g</div>
+                <ul class="assistant-meal-items">${itemsHtml}</ul>
+                <div class="assistant-meal-actions">
+                  <button type="button" class="btn ${meal.savedInLibrary ? "btn-soft" : "btn-primary"} btn-sm" data-save-ai-msg="${msgIdx}" data-save-ai-act="${actIdx}" ${meal.savedInLibrary ? "disabled" : ""}>
+                    ${meal.savedInLibrary ? "✓ Guardada en Mis comidas" : "Guardar en Mis comidas"}
+                  </button>
+                  <button type="button" class="btn ${meal.addedToToday ? "btn-soft" : "btn-warm-outline"} btn-sm" data-add-ai-msg="${msgIdx}" data-add-ai-act="${actIdx}" ${meal.addedToToday ? "disabled" : ""}>
+                    ${meal.addedToToday ? `✓ Añadida a ${escapeHtml(slotLabel)}` : `Añadir a ${escapeHtml(slotLabel)} (Hoy)`}
+                  </button>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+        const textHtml = msg.text ? formatAssistantMessage(msg.text) : "";
+        return `<div class="chat-bubble assistant">${textHtml}${actionsHtml}</div>`;
       }
       return `<div class="chat-bubble user">${escapeHtml(msg.text)}</div>`;
     })
@@ -2911,9 +3014,20 @@ function attachMainListeners(profile, latestCheckIn, plan) {
           profile,
           latestCheckIn,
           plan,
+          checkIns: Storage.getCheckIns(),
+          recentPlans: Storage.getRecentDailyPlans(7),
+          foodLibrary: Storage.getFoodLibrary(),
+          mealLibrary: Storage.getMealLibrary(),
+          sportLibrary: Storage.getSportLibrary(),
+          customBaseCalories: Storage.getCustomBaseCalories(),
           settings,
         });
-        state.chatMessages.push({ role: "assistant", text: reply });
+        const { cleanText, actions } = parseAssistantMealActions(reply);
+        state.chatMessages.push({
+          role: "assistant",
+          text: cleanText || (actions.length ? "He creado esta propuesta de comida para ti:" : ""),
+          actions: actions.length ? actions : undefined,
+        });
         Storage.saveChatHistory(state.chatMessages);
       } catch (err) {
         state.chatError = err.message;
@@ -2922,6 +3036,56 @@ function attachMainListeners(profile, latestCheckIn, plan) {
         render();
       }
     };
+
+    document.querySelectorAll("button[data-save-ai-msg]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const msgIdx = Number(btn.dataset.saveAiMsg);
+        const actIdx = Number(btn.dataset.saveAiAct);
+        const mealAction = state.chatMessages[msgIdx]?.actions?.[actIdx];
+        if (!mealAction || mealAction.savedInLibrary) return;
+        Storage.saveMealToLibrary({
+          name: mealAction.name,
+          items: mealAction.items,
+        });
+        mealAction.savedInLibrary = true;
+        Storage.saveChatHistory(state.chatMessages);
+        render();
+      });
+    });
+
+    document.querySelectorAll("button[data-add-ai-msg]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const msgIdx = Number(btn.dataset.addAiMsg);
+        const actIdx = Number(btn.dataset.addAiAct);
+        const mealAction = state.chatMessages[msgIdx]?.actions?.[actIdx];
+        if (!mealAction || mealAction.addedToToday) return;
+        const targetMeal =
+          plan.meals.find((m) => m.type === mealAction.mealType) ||
+          plan.meals.find((m) => m.type === MealType.DINNER) ||
+          plan.meals[0];
+        if (!targetMeal) return;
+        (mealAction.items || []).forEach((it) => {
+          const multiplier = Math.max(0.1, Number(it.qty) || 1);
+          const id =
+            typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+              ? crypto.randomUUID()
+              : `food-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+          targetMeal.loggedFoods.push({
+            id,
+            name: it.name,
+            amount: formatScaledAmount(it.amount, multiplier),
+            proteinG: round1((Number(it.proteinG) || 0) * multiplier),
+            carbsG: round1((Number(it.carbsG) || 0) * multiplier),
+            fatsG: round1((Number(it.fatsG) || 0) * multiplier),
+            calories: Math.round((Number(it.calories) || 0) * multiplier),
+          });
+        });
+        Storage.saveDailyPlan(plan);
+        mealAction.addedToToday = true;
+        Storage.saveChatHistory(state.chatMessages);
+        render();
+      });
+    });
 
     document.querySelectorAll("button[data-chat-suggestion]").forEach((btn) => {
       btn.addEventListener("click", () => {

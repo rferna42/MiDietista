@@ -92,6 +92,16 @@ export const Storage = {
     writeJSON(KEYS.DAILY_PLANS, all);
   },
 
+  getRecentDailyPlans(limit = 7) {
+    const all = readJSON(KEYS.DAILY_PLANS, {});
+    const todayKey = getDateKey(new Date());
+    return Object.keys(all)
+      .filter((key) => key <= todayKey)
+      .sort()
+      .slice(-limit)
+      .map((key) => ({ dateKey: key, plan: new DailyPlan(all[key]) }));
+  },
+
   getFoodLibrary() {
     return readJSON(KEYS.FOOD_LIBRARY, []);
   },

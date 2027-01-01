@@ -727,6 +727,62 @@ body {
   font-style: italic;
 }
 
+.assistant-meal-card {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.assistant-meal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.assistant-meal-head strong {
+  font-size: 0.94rem;
+  color: var(--text);
+}
+
+.assistant-meal-totals {
+  font-size: 0.78rem;
+  color: var(--primary-dark);
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.assistant-meal-items {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.assistant-meal-items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.assistant-meal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.assistant-meal-actions .btn {
+  flex: 1 1 auto;
+}
+
 .assistant-card {
   display: flex;
   flex-direction: column;
