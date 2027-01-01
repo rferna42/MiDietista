@@ -307,17 +307,17 @@ function closeSheet() {
   sheetBackdropEl.setAttribute("aria-hidden", "true");
 }
 
+const round1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
+
+const formatScaledAmount = (baseAmount, qty) => {
+  const clean = String(baseAmount || "").trim();
+  if (qty === 1) return clean;
+  const qtyLabel = formatMacroNum(qty);
+  return clean ? `${qtyLabel} × ${clean}` : `${qtyLabel}×`;
+};
+
 function openLogFoodSheet(meal, plan) {
   const library = Storage.getFoodLibrary();
-
-  const round1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
-
-  const formatScaledAmount = (baseAmount, qty) => {
-    const clean = String(baseAmount || "").trim();
-    if (qty === 1) return clean;
-    const qtyLabel = formatMacroNum(qty);
-    return clean ? `${qtyLabel} × ${clean}` : `${qtyLabel}×`;
-  };
 
   const addFoodAndSave = (baseFood, qty = 1, saveToLib = true) => {
     const id =
