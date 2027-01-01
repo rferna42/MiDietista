@@ -759,7 +759,9 @@ function openAuthSheet(mode = "login") {
       try {
         const user = await FirebaseService.signInWithGoogle(Storage.getSettings());
         if (user) {
+          state.cloudUser = user;
           closeSheet();
+          render();
         }
       } catch (err) {
         feedback.textContent = formatFirebaseAuthError(err);

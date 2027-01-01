@@ -60,6 +60,11 @@ export class FirebaseService {
     this.modules = { appMod, authMod, dbMod };
     this.app = appMod.getApps().length ? appMod.getApp() : appMod.initializeApp(config);
     this.auth = authMod.getAuth(this.app);
+    try {
+      await authMod.setPersistence(this.auth, authMod.browserLocalPersistence);
+    } catch {
+      // Fallback to default persistence if storage is restricted
+    }
     this.db = dbMod.getFirestore(this.app);
     this.activeConfigKey = configKey;
 
@@ -97,17 +102,9 @@ export class FirebaseService {
     const provider = new modules.authMod.GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
 
-    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-    const isStandalone =
-      window.navigator.standalone === true ||
-      window.matchMedia?.("(display-mode: standalone)").matches;
-
-    if (isIOS && isStandalone) {
-      await modules.authMod.signInWithRedirect(auth, provider);
-      return null;
-    }
-
     try {
+      // Always try popup first: avoids Safari/iOS ITP losing signInWithRedirect state
+      // across rferna42.github.io <-> firebaseapp.com
       const cred = await modules.authMod.signInWithPopup(auth, provider);
       return cred.user;
     } catch (err) {
