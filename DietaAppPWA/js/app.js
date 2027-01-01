@@ -1326,12 +1326,194 @@ function renderDateNavBar(dateKey) {
   `;
 }
 
+function getProfileInitials(name) {
+  const clean = String(name || "").trim();
+  if (!clean) return "👤";
+  const parts = clean.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  return clean.slice(0, 1).toUpperCase();
+}
+
+function renderProfileAvatarInner(profile) {
+  const photoURL = state.cloudUser?.photoURL;
+  const initials = escapeHtml(getProfileInitials(profile?.name || state.cloudUser?.displayName));
+  if (photoURL) {
+    return `<img src="${escapeHtml(photoURL)}" alt="Foto de perfil" class="profile-avatar-img" referrerpolicy="no-referrer" onerror="this.remove();">`;
+  }
+  return `<span>${initials}</span>`;
+}
+
+function openProfileSheet(profile, latestCheckIn, checkIns, plan) {
+  const ageYears = profile.getAge();
+  const heightM = profile.heightCm > 0 ? profile.heightCm / 100 : 0;
+  const bmi =
+    heightM > 0 && latestCheckIn?.weightKg
+      ? round1(latestCheckIn.weightKg / (heightM * heightM))
+      : null;
+
+  const firstCheckIn = checkIns.length >= 2 ? checkIns[0] : null;
+  const weightDelta =
+    firstCheckIn && latestCheckIn
+      ? round1(latestCheckIn.weightKg - firstCheckIn.weightKg)
+      : null;
+  const waistDelta =
+    firstCheckIn && latestCheckIn
+      ? round1(latestCheckIn.waistCm - firstCheckIn.waistCm)
+      : null;
+
+  const statItems = [
+    {
+      label: "Peso",
+      value: latestCheckIn ? `${formatMacroNum(latestCheckIn.weightKg)} kg` : "—",
+      delta:
+        weightDelta !== null && weightDelta !== 0
+          ? `${weightDelta > 0 ? "+" : ""}${formatMacroNum(weightDelta)} kg`
+          : "",
+    },
+    {
+      label: "Altura",
+      value: profile.heightCm ? `${profile.heightCm} cm` : "—",
+    },
+    {
+      label: "IMC",
+      value: bmi !== null ? formatMacroNum(bmi) : "—",
+    },
+    {
+      label: "Cintura",
+      value: latestCheckIn ? `${formatMacroNum(latestCheckIn.waistCm)} cm` : "—",
+      delta:
+        waistDelta !== null && waistDelta !== 0
+          ? `${waistDelta > 0 ? "+" : ""}${formatMacroNum(waistDelta)} cm`
+          : "",
+    },
+  ];
+
+  if (latestCheckIn?.calculatedBodyFatPct != null) {
+    statItems.push({
+      label: "% Grasa",
+      value: `${formatMacroNum(latestCheckIn.calculatedBodyFatPct)}%`,
+    });
+  }
+  if (latestCheckIn?.neckCm != null) {
+    statItems.push({ label: "Cuello", value: `${formatMacroNum(latestCheckIn.neckCm)} cm` });
+  }
+  if (latestCheckIn?.hipCm != null) {
+    statItems.push({ label: "Cadera", value: `${formatMacroNum(latestCheckIn.hipCm)} cm` });
+  }
+  if (latestCheckIn?.chestCm != null) {
+    statItems.push({ label: "Pecho", value: `${formatMacroNum(latestCheckIn.chestCm)} cm` });
+  }
+  if (latestCheckIn?.quadsCm != null) {
+    statItems.push({ label: "Cuádriceps", value: `${formatMacroNum(latestCheckIn.quadsCm)} cm` });
+  }
+  if (latestCheckIn?.bicepsCm != null) {
+    statItems.push({ label: "Bíceps", value: `${formatMacroNum(latestCheckIn.bicepsCm)} cm` });
+  }
+
+  const sexLabel = profile.sex === Sex.MALE ? "Hombre" : "Mujer";
+  const allergiesText = profile.allergiesAndRestrictions?.length
+    ? profile.allergiesAndRestrictions.join(", ")
+    : "Ninguna";
+  const customBase = Storage.getCustomBaseCalories();
+  const baseCalories = customBase ?? latestCheckIn?.calculatedDailyCalories ?? plan?.targetCalories ?? 0;
+  const lastDateLabel = latestCheckIn
+    ? formatDateShort(latestCheckIn.date instanceof Date ? latestCheckIn.date : new Date(latestCheckIn.date))
+    : "";
+
+  openSheet(`
+    <div class="profile-sheet-head">
+      <div class="profile-avatar-lg">${renderProfileAvatarInner(profile)}</div>
+      <div style="min-width:0;">
+        <h2 style="margin:0 0 2px;">${escapeHtml(profile.name || state.cloudUser?.displayName || "Tu perfil")}</h2>
+        ${
+          state.cloudUser?.email
+            ? `<p class="screen-subtitle" style="margin:0 0 4px;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(state.cloudUser.email)}</p>`
+            : ""
+        }
+        <span class="badge">${GOAL_LABELS[profile.goal]}</span>
+      </div>
+    </div>
+
+    <div class="ctx-block">
+      <h3 class="sheet-section-title" style="margin-top:0;">
+        Medidas de seguimiento
+        ${lastDateLabel ? `<span class="badge badge-muted">${escapeHtml(lastDateLabel)}</span>` : ""}
+      </h3>
+      <div class="profile-stats-grid">
+        ${statItems
+          .map(
+            (st) => `
+          <div class="profile-stat-card">
+            <span class="profile-stat-label">${escapeHtml(st.label)}</span>
+            <span class="profile-stat-value">${escapeHtml(st.value)}</span>
+            ${st.delta ? `<span class="profile-stat-delta">${escapeHtml(st.delta)}</span>` : ""}
+          </div>`
+          )
+          .join("")}
+      </div>
+    </div>
+
+    <div class="ctx-block">
+      <h3 class="sheet-section-title" style="margin-top:0;">Datos de tu plan</h3>
+      <div class="ctx-row">
+        <span>Edad y sexo</span>
+        <strong>${ageYears} años · ${sexLabel}</strong>
+      </div>
+      <div class="ctx-row">
+        <span>Actividad</span>
+        <strong>${ACTIVITY_LABELS[profile.activityLevel]}</strong>
+      </div>
+      <div class="ctx-row">
+        <span>Días de entreno / semana</span>
+        <strong>${profile.trainingDaysPerWeek || 0}</strong>
+      </div>
+      <div class="ctx-row">
+        <span>Alergias / restricciones</span>
+        <strong>${escapeHtml(allergiesText)}</strong>
+      </div>
+      <div class="ctx-row">
+        <span>Calorías base (descanso)</span>
+        <strong>${baseCalories ? `${baseCalories} kcal` : "—"}</strong>
+      </div>
+      ${
+        plan
+          ? `<div class="ctx-row">
+              <span>Objetivo del día</span>
+              <strong>${plan.targetCalories} kcal</strong>
+            </div>`
+          : ""
+      }
+      <div class="ctx-row">
+        <span>Check-ins registrados</span>
+        <strong>${checkIns.length}</strong>
+      </div>
+    </div>
+
+    <button type="button" id="profile-go-evolution-btn" class="btn btn-primary full-width" style="margin-top:8px;">
+      Ver o actualizar medidas en Evolución
+    </button>
+  `);
+
+  document.getElementById("profile-go-evolution-btn")?.addEventListener("click", () => {
+    closeSheet();
+    state.tab = "evolution";
+    render();
+  });
+}
+
 function renderTodayTab(profile, plan, dateKey) {
   const headerHtml = `
     <div class="screen-header">
-      <div>
-        <h1>Hola${profile.name ? `, ${escapeHtml(profile.name)}` : ""}</h1>
-        <p class="screen-subtitle">${plan ? `${plan.meals.filter((m) => m.isCompleted || m.loggedFoods.length > 0).length}/5 comidas` : "Sin registro"}</p>
+      <div class="profile-greeting">
+        <button type="button" id="open-profile-btn" class="profile-avatar-btn" aria-label="Ver perfil y medidas">
+          ${renderProfileAvatarInner(profile)}
+        </button>
+        <div>
+          <h1>Hola${profile.name ? `, ${escapeHtml(profile.name)}` : ""}</h1>
+          <p class="screen-subtitle">${plan ? `${plan.meals.filter((m) => m.isCompleted || m.loggedFoods.length > 0).length}/5 comidas` : "Sin registro"}</p>
+        </div>
       </div>
       <div style="display:flex;align-items:center;gap:6px;">
         <span class="badge">${GOAL_LABELS[profile.goal]}</span>
@@ -2780,6 +2962,10 @@ function attachMainListeners(profile, latestCheckIn, plan) {
   });
 
   if (state.tab === "today") {
+    document.getElementById("open-profile-btn")?.addEventListener("click", () => {
+      openProfileSheet(profile, latestCheckIn, Storage.getCheckIns(), plan);
+    });
+
     document.getElementById("date-prev-btn")?.addEventListener("click", () => {
       state.selectedDateKey = shiftDateKey(state.selectedDateKey, -1);
       render();
