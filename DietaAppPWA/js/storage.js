@@ -312,6 +312,16 @@ export const Storage = {
     }
   },
 
+  clearDietData() {
+    [
+      KEYS.PROFILE,
+      KEYS.CHECK_INS,
+      KEYS.DAILY_PLANS,
+      KEYS.CUSTOM_BASE_CALORIES,
+      KEYS.CHAT_HISTORY,
+    ].forEach((key) => localStorage.removeItem(key));
+  },
+
   clearAll() {
     Object.values(KEYS).forEach((key) => localStorage.removeItem(key));
   },

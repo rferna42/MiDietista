@@ -3010,7 +3010,7 @@ function attachMainListeners(profile, latestCheckIn, plan) {
     });
 
     document.getElementById("confirm-reset-btn")?.addEventListener("click", () => {
-      Storage.clearAll();
+      Storage.clearDietData();
       state.confirmingReset = false;
       state.view = "welcome";
       state.onboardingStep = 1;
