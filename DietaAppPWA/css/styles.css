@@ -220,6 +220,12 @@ textarea {
   color: var(--primary-dark);
 }
 
+.profile-stat-start {
+  font-size: 0.67rem;
+  color: var(--muted);
+  line-height: 1.25;
+}
+
 .card {
   background: var(--surface);
   border: 1px solid rgba(46, 90, 68, 0.07);

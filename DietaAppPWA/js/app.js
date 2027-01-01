@@ -2410,9 +2410,41 @@ function renderSportsTab(plan, dateKey) {
 function renderEvolutionTab() {
   const checkIns = Storage.getCheckIns();
   const latest = checkIns[checkIns.length - 1];
+  const first = checkIns[0];
+  const hasMultiple = checkIns.length >= 2;
   const msPerDay = 1000 * 60 * 60 * 24;
   const daysElapsed = Math.floor((Date.now() - latest.date.getTime()) / msPerDay);
   const daysRemaining = Math.max(0, 14 - daysElapsed);
+
+  const buildStat = (label, key, unit) => {
+    const cur = latest[key];
+    const start = first[key];
+    if (cur == null && start == null) return null;
+    const value = cur != null ? `${formatMacroNum(cur)} ${unit}` : "—";
+    let sub = "";
+    if (hasMultiple && start != null) {
+      if (cur != null) {
+        const diff = round1(cur - start);
+        const diffStr =
+          diff === 0 ? "igual" : `${diff > 0 ? "+" : ""}${formatMacroNum(diff)} ${unit}`;
+        sub = `Inicio: ${formatMacroNum(start)} (${diffStr})`;
+      } else {
+        sub = `Inicio: ${formatMacroNum(start)} ${unit}`;
+      }
+    }
+    return { label, value, sub };
+  };
+
+  const latestStats = [
+    buildStat("Peso", "weightKg", "kg"),
+    buildStat("Cintura", "waistCm", "cm"),
+    buildStat("% Grasa", "calculatedBodyFatPct", "%"),
+    buildStat("Cuello", "neckCm", "cm"),
+    buildStat("Cadera", "hipCm", "cm"),
+    buildStat("Pecho", "chestCm", "cm"),
+    buildStat("Cuádriceps", "quadsCm", "cm"),
+    buildStat("Bíceps", "bicepsCm", "cm"),
+  ].filter(Boolean);
 
   const historyRows = [...checkIns]
     .reverse()
@@ -2473,6 +2505,18 @@ function renderEvolutionTab() {
             <label for="ci-hip">Cadera (cm)</label>
             <input id="ci-hip" type="number" step="0.1" value="${escapeHtml(latest.hipCm ?? "")}" placeholder="Opcional">
           </div>
+          <div class="field">
+            <label for="ci-chest">Pecho (cm)</label>
+            <input id="ci-chest" type="number" step="0.1" value="${escapeHtml(latest.chestCm ?? "")}" placeholder="Opcional">
+          </div>
+          <div class="field">
+            <label for="ci-quads">Cuádriceps (cm)</label>
+            <input id="ci-quads" type="number" step="0.1" value="${escapeHtml(latest.quadsCm ?? "")}" placeholder="Opcional">
+          </div>
+          <div class="field">
+            <label for="ci-biceps">Bíceps (cm)</label>
+            <input id="ci-biceps" type="number" step="0.1" value="${escapeHtml(latest.bicepsCm ?? "")}" placeholder="Opcional">
+          </div>
         </div>
         ${state.checkInError ? `<p class="error-msg">${escapeHtml(state.checkInError)}</p>` : ""}
         <button type="submit" class="btn btn-primary full-width">Guardar y recalibrar</button>
@@ -2480,6 +2524,25 @@ function renderEvolutionTab() {
     `
         : ""
     }
+
+    <section class="card">
+      <div class="card-title-row">
+        <h3>Últimas medidas</h3>
+        <span class="badge badge-muted">${hasMultiple ? `${formatDateShort(latest.date)}` : `Inicio · ${formatDateShort(first.date)}`}</span>
+      </div>
+      <div class="profile-stats-grid">
+        ${latestStats
+          .map(
+            (st) => `
+          <div class="profile-stat-card">
+            <span class="profile-stat-label">${escapeHtml(st.label)}</span>
+            <span class="profile-stat-value">${escapeHtml(st.value)}</span>
+            ${st.sub ? `<span class="profile-stat-start">${escapeHtml(st.sub)}</span>` : ""}
+          </div>`
+          )
+          .join("")}
+      </div>
+    </section>
 
     <section class="card">
       <h3 style="margin-bottom: 8px;">Gráfica de progreso</h3>
@@ -3253,6 +3316,9 @@ function attachMainListeners(profile, latestCheckIn, plan) {
 
         const neckCm = parseOptionalNumber(document.getElementById("ci-neck").value);
         const hipCm = parseOptionalNumber(document.getElementById("ci-hip").value);
+        const chestCm = parseOptionalNumber(document.getElementById("ci-chest").value);
+        const quadsCm = parseOptionalNumber(document.getElementById("ci-quads").value);
+        const bicepsCm = parseOptionalNumber(document.getElementById("ci-biceps").value);
         const bodyFatPct = NutritionCalculator.calculateBodyFatUSNavy({
           sex: profile.sex,
           heightCm: profile.heightCm,
@@ -3267,6 +3333,9 @@ function attachMainListeners(profile, latestCheckIn, plan) {
           waistCm,
           neckCm,
           hipCm,
+          chestCm,
+          quadsCm,
+          bicepsCm,
           calculatedBodyFatPct: bodyFatPct,
         });
 
