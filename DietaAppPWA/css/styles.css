@@ -30,6 +30,11 @@
   box-sizing: border-box;
 }
 
+html,
+body {
+  touch-action: manipulation;
+}
+
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "Segoe UI", Roboto, sans-serif;
@@ -41,6 +46,15 @@ body {
   padding-left: var(--safe-left);
   min-height: 100dvh;
   -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a,
+label,
+input,
+select,
+textarea {
+  touch-action: manipulation;
 }
 
 .hidden {
@@ -854,7 +868,7 @@ body {
   padding: 10px 12px;
   border-radius: 12px;
   border: 1px solid var(--border);
-  font-size: 0.95rem;
+  font-size: 1rem;
 }
 
 /* Bottom Floating Pill Tab Bar */
